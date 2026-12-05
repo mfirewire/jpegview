@@ -155,5 +155,12 @@ private:
 	void ClearOldestInactiveRequest();
 	void DeleteElementAt(std::list<CImageRequest*>::iterator iteratorAt); // also deletes the request and the image in the request
 	void DeleteElement(CImageRequest* pRequest);
+	// F-L39: request-based ClearRequest. The image-based public overload
+	// finds the request and delegates here, so a request whose image is
+	// NULL (its load failed) is no longer unfindable. Same guards as
+	// before: only a Ready request is deleted; a request that is not
+	// ready yet is only marked Deleted, because its load thread may
+	// still hold it.
+	bool ClearRequest(CImageRequest* pRequest, bool releaseLockedFile = false);
 	bool IsDestructivelyProcessed(CJPEGImage* pImage);
 };

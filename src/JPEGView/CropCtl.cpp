@@ -608,6 +608,15 @@ void CCropCtl::CropLossless() {
 		return;
 	}
 	pCurrentImage->TrimRectToMCUBlockSize(cropRect);
+	// F-L42: inward trimming can empty the rect when the selection is
+	// smaller than one MCU block (or the rounding crosses an edge).
+	// Say so plainly instead of letting PerformCrop fail with the
+	// generic transformation error, and write no file.
+	if (cropRect.IsRectEmpty()) {
+		::MessageBox(m_pMainDlg->GetHWND(), CNLS::GetString(_T("The selected area is too small for a lossless crop: it must cover at least one MCU block.")),
+			CNLS::GetString(_T("Lossless JPEG transformations")), MB_OK | MB_ICONWARNING);
+		return;
+	}
 
 	CString sCurrentFile = m_pMainDlg->CurrentFileName(false);
 

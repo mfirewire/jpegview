@@ -1,5 +1,6 @@
 #include "StdAfx.h"
 #include "JPEGImage.h"
+#include "McuCrop.h" // F-L42: inward MCU trim (pure helper, Linux-tested)
 #include "BasicProcessing.h"
 #include "XMMImage.h"
 #include "Helpers.h"
@@ -476,19 +477,16 @@ bool CJPEGImage::CanUseLosslessJPEGTransformations() {
 }
 
 void CJPEGImage::TrimRectToMCUBlockSize(CRect& rect) {
-	int nBlockWidth = tjMCUWidth[m_eJPEGChromoSampling];
-	rect.left = rect.left & ~(nBlockWidth - 1);
-	rect.right = (rect.right + (nBlockWidth - 1)) & ~(nBlockWidth - 1);
-	if (rect.right > m_nOrigWidth) {
-		rect.right -= nBlockWidth; 
-	}
-
-	int nBlockHeight = tjMCUHeight[m_eJPEGChromoSampling];
-	rect.top = rect.top & ~(nBlockHeight - 1);
-	rect.bottom = (rect.bottom + (nBlockHeight - 1)) & ~(nBlockHeight - 1);
-	if (rect.bottom > m_nOrigHeight) {
-		rect.bottom -= nBlockHeight; 
-	}
+	// F-L42: shrink inward to the MCU grid (see McuCrop.h). Inward
+	// rounding can never push an edge outside the image, so the old
+	// over-width/height correction is gone; it can empty the rect,
+	// which the caller (CCropCtl::CropLossless) checks for.
+	McuCrop::Rect trimmed = McuCrop::TrimRectToMcuBlockSize(tjMCUWidth[m_eJPEGChromoSampling], tjMCUHeight[m_eJPEGChromoSampling],
+		McuCrop::Rect{rect.left, rect.top, rect.right, rect.bottom});
+	rect.left = trimmed.left;
+	rect.top = trimmed.top;
+	rect.right = trimmed.right;
+	rect.bottom = trimmed.bottom;
 }
 
 void* CJPEGImage::GetThumbnailDIB(CSize size, const CImageProcessingParams & imageProcParams, EProcessingFlags eProcFlags) {

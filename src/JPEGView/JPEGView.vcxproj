@@ -460,6 +460,7 @@
     <ClInclude Include="LocalDensityCorr.h" />
     <ClInclude Include="ManageOpenWithDlg.h" />
     <ClInclude Include="MaxImageDef.h" />
+    <ClInclude Include="McuCrop.h" />
     <ClInclude Include="MessageDef.h" />
     <ClInclude Include="MultiMonitorSupport.h" />
     <ClInclude Include="NLS.h" />

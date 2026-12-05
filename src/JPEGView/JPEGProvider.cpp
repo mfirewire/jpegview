@@ -196,7 +196,7 @@ void CJPEGProvider::NotifyNotUsed(CJPEGImage* pImage) {
 void CJPEGProvider::ClearAllRequests(bool releaseLockedFile) {
 	std::list<CImageRequest*>::iterator iter;
 	for (iter = m_requestList.begin( ); iter != m_requestList.end( ); iter++ ) {
-		if (ClearRequest((*iter)->Image, releaseLockedFile)) {
+		if (ClearRequest(*iter, releaseLockedFile)) {
 			// removed from iteration, restart iteration to remove the rest
 			ClearAllRequests(releaseLockedFile);
 			break;
@@ -232,35 +232,45 @@ bool CJPEGProvider::ClearRequest(CJPEGImage* pImage, bool releaseLockedFile) {
 	if (pImage == NULL) {
 		return false;
 	}
-	bool bErased = false;
 	std::list<CImageRequest*>::iterator iter;
 	for (iter = m_requestList.begin( ); iter != m_requestList.end( ); iter++ ) {
 		if ((*iter)->Image == pImage) {
-			if (releaseLockedFile) {
-				// E2 follow-up: every load thread owns its own cached decoders
-				// (animated WebP/PNG/JXL/AVIF, GDI+ bitmap), keyed on file
-				// name. Releasing only on thread [0] left a thread-1 cache
-				// behind, so a reload after an external edit could still
-				// serve stale frames. The NULL guard mirrors the destructor:
-				// a slot is NULLed when its thread outlived Terminate().
-				for (int i = 0; i < m_nNumThread; i++) {
-					if (m_pWorkThreads[i] != NULL) {
-						m_pWorkThreads[i]->ReleaseFile((*iter)->FileName);
-					}
-				}
-			}
-			// images that are not ready cannot be removed yet
-			if ((*iter)->Ready) {
-				DeleteElementAt(iter);
-				bErased = true;
-			} else {
-				(*iter)->Deleted = true;
-			}
-
-			break;
+			return ClearRequest(*iter, releaseLockedFile);
 		}
 	}
-	return bErased;
+	return false;
+}
+
+// F-L39: request-based ClearRequest. The image-based overload above finds
+// the request and delegates here, so a request whose image is NULL (its
+// load failed) is no longer unfindable. Same guards as before: only a
+// Ready request is deleted; a request that is not ready yet is only
+// marked Deleted, because its load thread may still hold it.
+bool CJPEGProvider::ClearRequest(CImageRequest* pRequest, bool releaseLockedFile) {
+	if (pRequest == NULL) {
+		return false;
+	}
+	if (releaseLockedFile) {
+		// E2 follow-up: every load thread owns its own cached decoders
+		// (animated WebP/PNG/JXL/AVIF, GDI+ bitmap), keyed on file
+		// name. Releasing only on thread [0] left a thread-1 cache
+		// behind, so a reload after an external edit could still
+		// serve stale frames. The NULL guard mirrors the destructor:
+		// a slot is NULLed when its thread outlived Terminate().
+		for (int i = 0; i < m_nNumThread; i++) {
+			if (m_pWorkThreads[i] != NULL) {
+				m_pWorkThreads[i]->ReleaseFile(pRequest->FileName);
+			}
+		}
+	}
+	// images that are not ready cannot be removed yet
+	if (pRequest->Ready) {
+		DeleteElement(pRequest);
+		return true;
+	} else {
+		pRequest->Deleted = true;
+	}
+	return false;
 }
 
 int CJPEGProvider::StartBackgroundRequest(LPCTSTR strFileName, int nFrameIndex, const CProcessParams& processParams, ERawLoadMode eRawLoadMode) {
@@ -304,7 +314,7 @@ void CJPEGProvider::OnImageLoadCompleted(int nHandle) {
 			GetLoadedImageFromWorkThread(*iter);
 			if ((*iter)->Deleted) {
 				// this request was deleted, delete image now
-				ClearRequest((*iter)->Image);
+				ClearRequest(*iter);
 			}
 			break;
 		}

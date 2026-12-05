@@ -102,6 +102,11 @@ jobs:
           g++ -std=c++17 -Wall -Wextra -O2 -I src/JPEGView tests/batchcopy_path_test.cpp -o /tmp/batchcopy_path_test
           /tmp/batchcopy_path_test
 
+      - name: MCU crop trim test (F-L42)
+        run: |
+          g++ -std=c++17 -Wall -Wextra -O2 -I src/JPEGView tests/mcu_crop_test.cpp -o /tmp/mcu_crop_test
+          /tmp/mcu_crop_test
+
       - name: PNM scale contract gate
         run: python3 tests/check_pnm_scale.py
 
