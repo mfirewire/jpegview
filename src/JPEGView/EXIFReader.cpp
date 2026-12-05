@@ -157,6 +157,10 @@ static void ReadUserCommentTag(CString & strOut, uint8* ptr, uint8* pTIFFHeader,
 
 static uint32 ReadLongTag(uint8* ptr, bool bLittleEndian) {
 	if (ptr != NULL && ReadUShort(ptr + 2, bLittleEndian) == 4) {
+		uint32 nCount = ReadUInt(ptr + 4, bLittleEndian);
+		if (nCount < 1) {
+			return 0;
+		}
 		return ReadUInt(ptr + 8, bLittleEndian);
 	} else {
 		return 0;
@@ -165,6 +169,10 @@ static uint32 ReadLongTag(uint8* ptr, bool bLittleEndian) {
 
 static uint16 ReadShortTag(uint8* ptr, bool bLittleEndian) {
 	if (ptr != NULL && ReadUShort(ptr + 2, bLittleEndian) == 3) {
+		uint32 nCount = ReadUInt(ptr + 4, bLittleEndian);
+		if (nCount < 1) {
+			return 0;
+		}
 		return ReadUShort(ptr + 8, bLittleEndian);
 	} else {
 		return 0;
@@ -174,6 +182,10 @@ static uint16 ReadShortTag(uint8* ptr, bool bLittleEndian) {
 static uint32 ReadShortOrLongTag(uint8* ptr, bool bLittleEndian) {
 	if (ptr != NULL) {
 		uint16 nType = ReadUShort(ptr + 2, bLittleEndian);
+		uint32 nCount = ReadUInt(ptr + 4, bLittleEndian);
+		if (nCount < 1) {
+			return 0;
+		}
 		if (nType == 3) {
 			return ReadUShort(ptr + 8, bLittleEndian);
 		} else if (nType == 4) {
@@ -253,10 +265,6 @@ static int ReadRationalTag(Rational & rational, uint8* ptr, uint8* pTIFFHeader, 
 	return ReadRationalTag(rational, ptr, pTIFFHeader, pTIFFEnd, 0, bLittleEndian);
 }
 
-static bool ReadSignedRationalTag(SignedRational & rational, uint8* ptr, uint8* pTIFFHeader, const uint8* pTIFFEnd, bool bLittleEndian) {
-	ReadRationalTag((Rational &)rational, ptr, pTIFFHeader, pTIFFEnd, bLittleEndian);
-}
-
 static double ReadDoubleTag(uint8* ptr, uint8* pTIFFHeader, const uint8* pTIFFEnd, int index, bool bLittleEndian) {
 	Rational rational(0, 0);
 	int nType = ReadRationalTag(rational, ptr, pTIFFHeader, pTIFFEnd, index, bLittleEndian);
@@ -279,14 +287,30 @@ static double ReadDoubleTag(uint8* ptr, uint8* pTIFFHeader, const uint8* pTIFFEn
 bool CEXIFReader::ParseDateString(SYSTEMTIME & date, const CString& str) {
 	int nYear, nMonth, nDay, nHour, nMin, nSec;
 	if (_stscanf(str, _T("%d:%d:%d %d:%d:%d"), &nYear, &nMonth, &nDay, &nHour, &nMin, &nSec) == 6) {
-		date.wYear = nYear;
-		date.wMonth = nMonth;
-		date.wDay = nDay;
-		date.wHour = nHour;
-		date.wMinute = nMin;
-		date.wSecond = nSec;
-		date.wMilliseconds = 0;
-		date.wDayOfWeek = 0;
+		// F-L23: validate the ranges before truncating to WORD. The year
+		// must fit in a WORD; SystemTimeToFileTime below is the final
+		// arbiter and also rejects impossible days (Feb 30, Feb 29 on a
+		// non-leap year) and year 0. A leap second (60) is not accepted.
+		if (nYear < 0 || nYear > 65535 ||
+			nMonth < 1 || nMonth > 12 ||
+			nDay < 1 || nDay > 31 ||
+			nHour < 0 || nHour > 23 ||
+			nMin < 0 || nMin > 59 ||
+			nSec < 0 || nSec > 59) {
+			return false;
+		}
+		SYSTEMTIME st{};
+		st.wYear = (WORD)nYear;
+		st.wMonth = (WORD)nMonth;
+		st.wDay = (WORD)nDay;
+		st.wHour = (WORD)nHour;
+		st.wMinute = (WORD)nMin;
+		st.wSecond = (WORD)nSec;
+		FILETIME ft;
+		if (!::SystemTimeToFileTime(&st, &ft)) {
+			return false;
+		}
+		date = st;
 		return true;
 	}
 	return false;
@@ -318,6 +342,14 @@ CEXIFReader::CEXIFReader(void* pApp1Block, EImageFormat eImageFormat)
 
 	m_pApp1 = (uint8*)pApp1Block;
 	m_nApp1Size = 0;
+	// F-L19: defensive NULL guard. The only caller (CJPEGImage, see
+	// JPEGImage.cpp) gets the block from Helpers::FindEXIFBlock, which only
+	// returns non-NULL for a block of at least 6 bytes starting with "Exif"
+	// (see FindEXIFBlock.h), so the [0..3] reads below are covered on the
+	// JPEG path; the guard keeps the constructor itself safe for any caller.
+	if (m_pApp1 == NULL) {
+		return;
+	}
 	// APP1 marker
 	if (m_pApp1[0] != 0xFF || m_pApp1[1] != 0xE1) {
 		return;
@@ -622,7 +654,7 @@ void CEXIFReader::ReadGPSData(uint8* pTIFFHeader, uint8* pTagGPSIFD, int nApp1Si
 	if (pTagAltitude != NULL) {
 		m_dAltitude = ReadDoubleTag(pTagAltitude, pTIFFHeader, pTIFFEnd, bLittleEndian);
 		uint8* pTagAltitudeRef = FindTag(pGPSIFD, pLastGPS, 0x5, bLittleEndian);
-		if (pTagAltitudeRef != NULL && *(pTagAltitudeRef + 8) == 1) {
+		if (pTagAltitudeRef != NULL && ReadShortTag(pTagAltitudeRef, bLittleEndian) == 1) {
 			m_dAltitude *= -1;
 		}
 	}
