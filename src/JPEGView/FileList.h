@@ -99,8 +99,11 @@ public:
 	LPCTSTR CurrentDirectory() const;
 	// Modification time of current file
 	const FILETIME* CurrentModificationTime() const;
-	// Get the n-next file, does not change the internal state
-	LPCTSTR PeekNextPrev(int nIndex, bool bForward, bool bToggle);
+	// Get the n-next file, does not change the internal state.
+	// Returns by value: the name is copied into the caller-owned CString
+	// before any temporary folder list is released, so the result stays
+	// valid after PeekNextPrev returns (F-L14).
+	CString PeekNextPrev(int nIndex, bool bForward, bool bToggle);
 	// Number of files in file list (for current directory)
 	int Size() const { return (int)m_fileList.size(); }
 	// Index of current file in file list (zero based)

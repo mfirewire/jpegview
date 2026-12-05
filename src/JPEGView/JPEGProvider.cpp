@@ -356,8 +356,16 @@ void CJPEGProvider::StartNewRequestBundle(CFileList* pFileList, EReadAheadDirect
 	for (int i = 0; i < nNumRequests; i++) {
 		bool bSwitchImage = true;
 		int nFrameIndex = (pLastReadyRequest != NULL) ? Helpers::GetFrameIndex(pLastReadyRequest->Image, eDirection == FORWARD, true, bSwitchImage) : 0;
-		LPCTSTR sFileName = bSwitchImage ? pFileList->PeekNextPrev(i + 1, eDirection == FORWARD, eDirection == TOGGLE) : pFileList->Current();
-		if (sFileName != NULL && FindRequest(sFileName, nFrameIndex, RawLoad_Configured) == NULL) {
+		CString sFileName;
+		if (bSwitchImage) {
+			sFileName = pFileList->PeekNextPrev(i + 1, eDirection == FORWARD, eDirection == TOGGLE);
+		} else {
+			LPCTSTR sCurrent = pFileList->Current();
+			if (sCurrent != NULL) {
+				sFileName = sCurrent;
+			}
+		}
+		if (!sFileName.IsEmpty() && FindRequest(sFileName, nFrameIndex, RawLoad_Configured) == NULL) {
 			if (GetProcessingFlag(PFLAG_NoProcessingAfterLoad, processParams.ProcFlags)) {
 				// The read ahead threads need this flag to be deleted - we can speculatively process the image with good hit rate
 				CProcessParams paramsCopied = processParams;

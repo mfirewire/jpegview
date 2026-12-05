@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <new> // ST-10: std::nothrow
 #include <vector>
+#include <memory> // std::unique_ptr
 
 ///////////////////////////////////////////////////////////////////////////////////
 // Helpers
@@ -903,8 +904,8 @@ void CFileList::Last() {
 
 CFileList* CFileList::AwayFromCurrent() {
 	LPCTSTR sCurrentFile = Current();
-	LPCTSTR sNextFile = PeekNextPrev(1, true, false);
-	if (sCurrentFile == NULL || sNextFile == NULL || _tcscmp(sCurrentFile, sNextFile) == 0) {
+	CString sNextFile = PeekNextPrev(1, true, false);
+	if (sCurrentFile == NULL || sNextFile.IsEmpty() || _tcscmp(sCurrentFile, sNextFile) == 0) {
 		CFileList* pFileList = Prev();
 		if (Current() != NULL && sCurrentFile != NULL && _tcscmp(sCurrentFile, Current()) == 0) {
 			// not moved away, only one image
@@ -1003,27 +1004,472 @@ const FILETIME* CFileList::CurrentModificationTime() const {
 	}
 }
 
-LPCTSTR CFileList::PeekNextPrev(int nIndex, bool bForward, bool bToggle) {
+CString CFileList::PeekNextPrev(int nIndex, bool bForward, bool bToggle) {
 	if (bToggle) {
 		return (m_nMarkedIndexShow == 0) ? m_sMarkedFile : m_sMarkedFileCurrent;
-	} else {
-		std::list<CFileDesc>::iterator thisIter = m_iter;
-		int nSavedIndex = m_nCurrentIndex;
-		int nSavedMarkedIndexShow = m_nMarkedIndexShow;
-		LPCTSTR sFileName;
-		if (nIndex != 0) {
-			CFileList* pFL = bForward ? Next() : Prev();
-			sFileName = pFL->PeekNextPrev(nIndex-1, bForward, bToggle);
-		} else {
-			sFileName = Current();
-		}
-		m_iter = thisIter;
-		m_nCurrentIndex = nSavedIndex;
-		// #64: Next()/Prev() reset m_nMarkedIndexShow to -1, so a peek
-		// must restore it too, or the marked-file toggle state is lost.
-		m_nMarkedIndexShow = nSavedMarkedIndexShow;
-		return sFileName;
 	}
+
+	// F-L14: pure peek. The stepping state is a (list pointer, iterator)
+	// pair; no member variable is written anywhere below. There is no
+	// Next()/Prev(), no WrapToNextImage/WrapToPrevImage, no
+	// TryCreateFileList, no SetCurrentIter/MoveIterToLast, no write to
+	// m_next/m_prev/m_iter/m_nCurrentIndex/m_nMarkedIndexShow, and the
+	// shared watcher is never touched. m_iterStart is a comparison anchor
+	// only, never a return value. The old #64 save/restore block is gone:
+	// with no Next()/Prev() call there is nothing to restore.
+	typedef std::pair<const CFileList*, std::list<CFileDesc>::const_iterator> PeekPos;
+
+	// Peek-local visited set, fresh per call, spelling-normalized keys
+	// (NormalizeDirPathForVisited, same as FindFileRecursively). Seeded
+	// with the current folder and every directory on the original m_prev
+	// chain, so the chain check of TryCreateFileList is covered without
+	// walking the chain on every crossing.
+	std::set<CString> visitedDirs;
+	visitedDirs.insert(NormalizeDirPathForVisited(m_sDirectory));
+	for (const CFileList* pChain = m_prev; pChain != NULL; pChain = pChain->m_prev) {
+		visitedDirs.insert(NormalizeDirPathForVisited(pChain->m_sDirectory));
+	}
+
+	// Temporary (unlinked) folder lists, created only by cross-folder
+	// steps. Held in unique_ptrs and released after the result has been
+	// copied out; never linked into m_next/m_prev (their m_prev stays
+	// NULL, ctor :473).
+	std::vector<std::unique_ptr<CFileList> > tempLists;
+
+	// Throwaway watcher (NULL HWND) for the temporary lists, constructed
+	// lazily on the first crossing and shared by all steps of this call:
+	// at most one per peek call, never the shared m_directoryWatcher,
+	// whose SetCurrentDirectory (:514) would switch the watched folder.
+	// PostMessage(NULL, ...) from its thread is harmless
+	// (DirectoryWatcher.cpp:214, :292). Cost: one thread start/stop per
+	// cross-folder peek (ctor starts the thread, Terminate() waits up to
+	// 1 s); peeks that stay inside the folder construct none.
+	std::unique_ptr<CDirectoryWatcher> pTempWatcher;
+
+	// First element that sorts after the missing file in display order,
+	// or end() when the missing file sorts after all elements. Read-only
+	// twin of FindMissingInsertionPoint(); only meaningful while the node
+	// is in the missing-file state.
+	auto findMissingInsertionPoint = [](const CFileList* pList) -> std::list<CFileDesc>::const_iterator {
+		std::list<CFileDesc>::const_iterator iter;
+		for (iter = pList->m_fileList.begin(); iter != pList->m_fileList.end(); ++iter) {
+			if (pList->m_missingFile < *iter) {
+				return iter;
+			}
+		}
+		return pList->m_fileList.end();
+	};
+
+	// Last element of a non-empty list. Callers guarantee non-empty
+	// (decrementing end() of an empty list would be undefined).
+	auto lastIter = [](const CFileList* pList) -> std::list<CFileDesc>::const_iterator {
+		std::list<CFileDesc>::const_iterator itLast = pList->m_fileList.end();
+		--itLast;
+		return itLast;
+	};
+
+	// One frame of the iterative twin of FindFileRecursively: an explicit
+	// frame stack replaces the recursion, so the shared per-call context
+	// (visitedDirs, tempLists) stays in the outer PeekNextPrev frame.
+	struct PeekDfsFrame {
+		CString sDir; // no trailing backslash
+		CString sFindAfter; // "" = start immediately
+		bool bSearchThisFolder;
+		int nLevel;
+		int nRecursion;
+		bool bEntered;
+		bool bStart;
+		std::list<CString> children;
+		std::list<CString>::iterator itChild;
+	};
+
+	// Build a temporary (unlinked) list for a folder, or NULL when the
+	// folder is already visited, is on the crossing-from node's m_prev
+	// chain (TryCreateFileList's chain check), or holds no images
+	// (TryCreateFileList returns NULL for an empty folder). The candidate
+	// is inserted into the visited set before construction. Same
+	// construction arguments as TryCreateFileList except for the
+	// throwaway watcher.
+	auto createTempList = [&](const CString& sDirectory, int nLevel, const CFileList* pCrossingFrom) -> CFileList* {
+		CString sNormDir = NormalizeDirPathForVisited(sDirectory);
+		if (visitedDirs.find(sNormDir) != visitedDirs.end()) {
+			return NULL;
+		}
+		for (const CFileList* pList = pCrossingFrom; pList != NULL; pList = pList->m_prev) {
+			if (pList->m_sDirectory.CompareNoCase(sDirectory.Left(sDirectory.GetLength() - 1)) == 0) {
+				return NULL;
+			}
+		}
+		if (pTempWatcher.get() == NULL) {
+			pTempWatcher.reset(new CDirectoryWatcher(NULL));
+		}
+		visitedDirs.insert(sNormDir);
+		std::unique_ptr<CFileList> pTemp(new CFileList(sDirectory, *pTempWatcher,
+			CFileDesc::GetSorting(), CFileDesc::IsSortedAscending(), pCrossingFrom->m_bWrapAroundFolder, nLevel));
+		if (pTemp->m_fileList.empty()) {
+			return NULL;
+		}
+		CFileList* pRaw = pTemp.get();
+		tempLists.push_back(std::move(pTemp));
+		return pRaw;
+	};
+
+	// Read-only twin of WrapToNextImage(): the linked m_next wins;
+	// otherwise the mode decides. Returns NULL when there is no next
+	// folder. Temporary lists are created through createTempList and are
+	// never linked.
+	auto crossToNextFolder = [&](const CFileList* pFrom) -> const CFileList* {
+		if (pFrom->m_next != NULL) {
+			return pFrom->m_next;
+		}
+		if (sm_eMode == Helpers::NM_LoopDirectory) {
+			return NULL;
+		} else if (sm_eMode == Helpers::NM_LoopSameDirectoryLevel) {
+			int nPos = pFrom->m_sDirectory.ReverseFind(_T('\\'));
+			if (nPos <= 0) {
+				return NULL; // root dir - no siblings
+			}
+			CString sNextDirRoot = pFrom->m_sDirectory.Left(nPos);
+			CString sThisDirTitle = pFrom->m_sDirectory.Right(pFrom->m_sDirectory.GetLength() - nPos - 1);
+			// collect all sibling folders
+			CFindFile fileFind;
+			std::list<CString> dirList;
+			if (fileFind.FindFile(sNextDirRoot + _T("\\*"))) {
+				if (IsTraversableDirectory(fileFind)) {
+					dirList.push_back(fileFind.GetFileName());
+				}
+				while (fileFind.FindNextFile()) {
+					if (IsTraversableDirectory(fileFind)) {
+						dirList.push_back(fileFind.GetFileName());
+					}
+				}
+			}
+			if (dirList.size() == 0) {
+				return NULL; // no sibling folders
+			}
+			dirList.sort(CompareDirNames); // F-L07: same rules as file sort
+
+			// now find the current folder and take the next in list
+			// to handle the wrap around, two iterations are needed (in case the current folder is the last in the list)
+			std::list<CString>::iterator iter;
+			bool bFound = false;
+			for (int nStep = 0; nStep < 2; nStep++) {
+				for (iter = dirList.begin(); iter != dirList.end(); ++iter) {
+					if (iter->CompareNoCase(sThisDirTitle) == 0) {
+						bFound = true;
+					} else if (bFound) {
+						CFileList* pNewList = createTempList(sNextDirRoot + _T('\\') + *iter + _T('\\'), 0, pFrom);
+						if (pNewList != NULL) {
+							return pNewList;
+						}
+					}
+				}
+			}
+			return NULL;
+		} else if (sm_eMode == Helpers::NM_LoopSubDirectories) {
+			// Fresh visited set for this traversal, exactly like
+			// WrapToNextImage's (FindFileRecursively threads it through
+			// the recursion and the backtrack). It must start empty: the
+			// per-call set is seeded with the current folder and the
+			// m_prev chain, so using it for the frame-entry check would
+			// reject the starting folder and every backtracked-to parent
+			// (see hidden_files/rw3-truth-table.md, section 10). The
+			// chain/cycle protection for materialized candidates lives in
+			// createTempList's per-call set check instead.
+			std::set<CString> visitedTraversal;
+			std::vector<PeekDfsFrame> stack;
+			PeekDfsFrame first;
+			first.sDir = pFrom->m_sDirectory;
+			first.sFindAfter = _T("");
+			first.bSearchThisFolder = false;
+			first.nLevel = pFrom->m_nLevel;
+			first.nRecursion = 0;
+			first.bEntered = false;
+			first.bStart = false;
+			stack.push_back(first);
+			while (!stack.empty()) {
+				PeekDfsFrame& fr = stack.back();
+				if (!fr.bEntered) {
+					fr.bEntered = true;
+					CString sNormDir = NormalizeDirPathForVisited(fr.sDir);
+					if (visitedTraversal.find(sNormDir) != visitedTraversal.end()) {
+						stack.pop_back();
+						continue;
+					}
+					visitedTraversal.insert(sNormDir);
+					if (fr.bSearchThisFolder) {
+						CFileList* pNewList = createTempList(fr.sDir + _T("\\"), fr.nLevel, pFrom);
+						if (pNewList != NULL) {
+							return pNewList;
+						}
+					}
+					// create a list of all child directories
+					CFindFile fileFind;
+					if (fileFind.FindFile(fr.sDir + _T("\\*"))) {
+						if (IsTraversableDirectory(fileFind)) {
+							fr.children.push_back(fileFind.GetFileName());
+						}
+						while (fileFind.FindNextFile()) {
+							if (IsTraversableDirectory(fileFind)) {
+								fr.children.push_back(fileFind.GetFileName());
+							}
+						}
+					}
+					if (fr.children.size() > 0) {
+						fr.children.sort(CompareDirNames); // F-L07: same rules as file sort
+					}
+					fr.itChild = fr.children.begin();
+					fr.bStart = (fr.sFindAfter.GetLength() == 0);
+				}
+				bool bDescended = false;
+				while (fr.itChild != fr.children.end()) {
+					CString sChild = *fr.itChild;
+					++fr.itChild;
+					if (fr.bStart) {
+						PeekDfsFrame child;
+						child.sDir = fr.sDir + _T("\\") + sChild;
+						child.sFindAfter = _T("");
+						child.bSearchThisFolder = true;
+						child.nLevel = fr.nLevel + 1;
+						child.nRecursion = fr.nRecursion + 1;
+						child.bEntered = false;
+						child.bStart = false;
+						stack.push_back(child);
+						bDescended = true;
+						break;
+					}
+					if (sChild.CompareNoCase(fr.sFindAfter) == 0) {
+						fr.bStart = true;
+					}
+				}
+				if (bDescended) {
+					continue;
+				}
+				// This frame is exhausted: its return value is NULL to
+				// its caller, unless it backtracks (nLevel > 0 and
+				// nRecursion == 0), in which case the backtrack call's
+				// result is the result.
+				int nLevel = fr.nLevel;
+				int nRecursion = fr.nRecursion;
+				CString sDir = fr.sDir;
+				stack.pop_back();
+				if (nLevel == 0) {
+					continue;
+				}
+				if (nRecursion > 0) {
+					continue; // this branch is not containing any images
+				}
+				// backtrack
+				int nPos = sDir.ReverseFind(_T('\\'));
+				CString sParentDir = (nPos > 0) ? sDir.Left(nPos) : _T("");
+				CString sThisDir = sDir.Right(sDir.GetLength() - nPos - 1);
+				PeekDfsFrame backtrack;
+				backtrack.sDir = sParentDir;
+				backtrack.sFindAfter = sThisDir;
+				backtrack.bSearchThisFolder = false;
+				backtrack.nLevel = nLevel - 1;
+				backtrack.nRecursion = max(0, nRecursion - 1);
+				backtrack.bEntered = false;
+				backtrack.bStart = false;
+				stack.push_back(backtrack);
+			}
+			return NULL;
+		}
+		return NULL;
+	};
+
+	// One backward step, a read-only twin of Prev().
+	auto stepBackward = [&](const CFileList* pList, std::list<CFileDesc>::const_iterator itCurrent) -> PeekPos {
+		if (itCurrent == pList->m_fileList.end() && !pList->m_fileList.empty()) {
+			// Mirror of Next()'s missing-file handling: navigate on from
+			// the missing file's insertion point.
+			if (!pList->m_missingFile.GetName().IsEmpty() && CFileDesc::GetSorting() != Helpers::FS_Random) {
+				std::list<CFileDesc>::const_iterator itIns = findMissingInsertionPoint(pList);
+				if (itIns != pList->m_fileList.begin()) {
+					// The element before the insertion point is the last
+					// file sorting before the missing one (or the last
+					// file when the missing file sorts after all elements).
+					std::list<CFileDesc>::const_iterator itPrev = itIns;
+					--itPrev;
+					return PeekPos(pList, itPrev);
+				}
+				// The missing file sorts before all remaining files:
+				// stand on the first file and let the "at start"
+				// handling below decide.
+				if (!pList->m_bWrapAroundFolder && sm_eMode == Helpers::NM_LoopDirectory) {
+					return PeekPos(pList, itCurrent);
+				}
+				itCurrent = pList->m_fileList.begin();
+			} else {
+				// No missing file recorded (or random order): keep the
+				// historical behaviour of stepping to the last file.
+				return PeekPos(pList, lastIter(pList));
+			}
+		}
+		if (itCurrent == pList->m_iterStart) {
+			if (sm_eMode == Helpers::NM_LoopDirectory) {
+				if (!pList->m_bWrapAroundFolder) {
+					return PeekPos(pList, itCurrent);
+				}
+				if (itCurrent == pList->m_fileList.begin()) {
+					// MoveIterToLast(): on an empty list the iterator
+					// stays at end().
+					if (pList->m_fileList.empty()) {
+						return PeekPos(pList, itCurrent);
+					}
+					return PeekPos(pList, lastIter(pList));
+				} else {
+					std::list<CFileDesc>::const_iterator itPrev = itCurrent;
+					--itPrev;
+					return PeekPos(pList, itPrev);
+				}
+			} else {
+				// WrapToPrevImage(): only the linked m_prev or this,
+				// never a new folder.
+				if (pList->m_prev != NULL) {
+					return PeekPos(pList->m_prev, pList->m_prev->m_iter);
+				}
+				return PeekPos(pList, itCurrent);
+			}
+		}
+		if (!pList->m_fileList.empty()) {
+			if (itCurrent == pList->m_fileList.begin()) {
+				return PeekPos(pList, lastIter(pList));
+			} else if (itCurrent == pList->m_fileList.end()) {
+				return PeekPos(pList, lastIter(pList));
+			} else {
+				std::list<CFileDesc>::const_iterator itPrev = itCurrent;
+				--itPrev;
+				return PeekPos(pList, itPrev);
+			}
+		}
+		return PeekPos(pList, itCurrent);
+	};
+
+	// Read-only twin of GotoFirstShown(): from the given position, step
+	// backward per Prev() semantics until a step no longer moves or
+	// returns to the starting file. The walk ends on the chain head's
+	// anchor file (its m_iterStart).
+	auto gotoFirstShown = [&](const CFileList* pList, std::list<CFileDesc>::const_iterator itCurrent) -> PeekPos {
+		if (sm_eMode == Helpers::NM_LoopDirectory) {
+			return PeekPos(pList, itCurrent);
+		}
+		CString sFirstFile;
+		if (itCurrent != pList->m_fileList.end()) {
+			sFirstFile = itCurrent->GetName();
+		}
+		const CFileList* pThis = pList;
+		std::list<CFileDesc>::const_iterator itThis = itCurrent;
+		for (;;) {
+			CString sThisFile;
+			if (itThis != pThis->m_fileList.end()) {
+				sThisFile = itThis->GetName();
+			}
+			PeekPos stepped = stepBackward(pThis, itThis);
+			pThis = stepped.first;
+			itThis = stepped.second;
+			CString sPrevFile;
+			if (itThis != pThis->m_fileList.end()) {
+				sPrevFile = itThis->GetName();
+			}
+			if (sThisFile.IsEmpty() || sPrevFile.IsEmpty() || sFirstFile.IsEmpty() ||
+				sThisFile == sPrevFile || sPrevFile == sFirstFile) {
+				break;
+			}
+		}
+		return PeekPos(pThis, itThis);
+	};
+
+	// One forward step, a read-only twin of Next().
+	auto stepForward = [&](const CFileList* pList, std::list<CFileDesc>::const_iterator itCurrent) -> PeekPos {
+		if (itCurrent == pList->m_fileList.end() && !pList->m_fileList.empty()) {
+			// The current file left the list (deleted or moved
+			// externally): navigate on from its insertion point.
+			if (!pList->m_missingFile.GetName().IsEmpty() && CFileDesc::GetSorting() != Helpers::FS_Random) {
+				std::list<CFileDesc>::const_iterator itIns = findMissingInsertionPoint(pList);
+				if (itIns != pList->m_fileList.end()) {
+					return PeekPos(pList, itIns);
+				}
+				// The missing file sorts after all remaining files:
+				// stand on the last file and let the normal advance
+				// below decide.
+				if (!pList->m_bWrapAroundFolder && sm_eMode == Helpers::NM_LoopDirectory) {
+					return PeekPos(pList, itCurrent);
+				}
+				itCurrent = lastIter(pList);
+			} else {
+				// No missing file recorded (or random order): restart at
+				// the first file, like NextInFolder() does when stepping
+				// from end().
+				return PeekPos(pList, pList->m_fileList.begin());
+			}
+		}
+		if (!pList->m_fileList.empty()) {
+			std::list<CFileDesc>::const_iterator iterTemp = itCurrent;
+			if (iterTemp == pList->m_fileList.end()) {
+				return PeekPos(pList, itCurrent);
+			}
+			++iterTemp;
+			if (iterTemp == pList->m_fileList.end()) {
+				iterTemp = pList->m_fileList.begin();
+			}
+			if (iterTemp == pList->m_iterStart) {
+				// We are finished with this folder.
+				if (!pList->m_bWrapAroundFolder && sm_eMode == Helpers::NM_LoopDirectory) {
+					return PeekPos(pList, itCurrent);
+				}
+				const CFileList* pNextList = crossToNextFolder(pList);
+				if (pNextList == NULL) {
+					// No next found, go to the head of the m_prev chain.
+					const CFileList* pHead = pList;
+					while (pHead->m_prev != NULL) {
+						pHead = pHead->m_prev;
+					}
+					if (pHead != pList) {
+						if (pList->m_bWrapAroundFolder) {
+							return gotoFirstShown(pList, itCurrent);
+						}
+						return PeekPos(pList, itCurrent); // stop here, do not wrap around
+					}
+				} else {
+					// Leave the current iterator on m_iterStart and
+					// return the new list.
+					return PeekPos(pNextList, pNextList->m_iter);
+				}
+			}
+			// NextInFolder(): one step forward, wrapping to begin().
+			return PeekPos(pList, iterTemp);
+		} else {
+			// Current file list is empty, try to go to another folder.
+			const CFileList* pNextList = crossToNextFolder(pList);
+			if (pNextList != NULL) {
+				return PeekPos(pNextList, pNextList->m_iter);
+			}
+		}
+		return PeekPos(pList, itCurrent);
+	};
+
+	// Step nIndex times from the current (this, m_iter) pair; nIndex == 0
+	// returns Current() directly.
+	const CFileList* pCurrentList = this;
+	std::list<CFileDesc>::const_iterator itCurrent = m_iter;
+	for (int i = 0; i < nIndex; i++) {
+		PeekPos stepped = bForward ? stepForward(pCurrentList, itCurrent)
+			: stepBackward(pCurrentList, itCurrent);
+		pCurrentList = stepped.first;
+		itCurrent = stepped.second;
+	}
+
+	// Copy out first: the name is copied into caller-owned storage while
+	// the temporary lists are still alive, then the temporaries (and the
+	// throwaway watcher) are released as this frame unwinds, and only
+	// then is the copy returned by value. Deletion always happens after
+	// the copy; no branch deletes before reading.
+	CString sResult;
+	if (itCurrent != pCurrentList->m_fileList.end()) {
+		sResult = itCurrent->GetName();
+	}
+	return sResult;
 }
 
 void CFileList::SetSorting(Helpers::ESorting eSorting, bool sortAscending) {
