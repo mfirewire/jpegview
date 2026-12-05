@@ -1428,8 +1428,16 @@ CFileList* CFileList::TryCreateFileList(const CString& directory, int nNewLevel)
 // F-L09: minimal inline content sniff for files without an extension
 // (or with a trailing dot). Reads the first 48 bytes and compares them
 // against the same magics as the static GetImageFormat sniffer in
-// ImageLoadThread.cpp (BMP, JPEG, PNG, GIF, WebP, JXL, ftyp/AVIF/HEIF,
-// QOI, PSD, WMF, JP2, EXR, PPM/PBM/PAM, DDS, TIFF, ICO/CUR, EMF).
+// ImageLoadThread.cpp (BMP, JPEG, PNG, GIF, WebP, JXL, ftyp, QOI, PSD,
+// WMF, JP2, EXR, PPM/PBM/PAM, DDS, TIFF, ICO/CUR, EMF), with one
+// deliberate difference: the ftyp branch only accepts image brands
+// (avi/hei/hev/crx). The reference sniffer's first ftyp branch does the
+// same brand check, but its post-extension fallback also accepts any
+// other ftyp brand as AVIF; there is no extension to fall back on here,
+// so an unspecified brand (e.g. isom MP4) stays unlisted. The
+// TIFF/ICO/CUR/EMF magics are checked directly here, while the reference
+// sniffer checks them only after the extension fallback - same outcome
+// for an extensionless file.
 // The sniffer is deliberately NOT shared: F-L30 fixes call sites only
 // (plan section 5, Q8), so the two magic tables must be kept in sync
 // by hand. Formats with no magic (TGA, SVG, HDR) are not recognised
@@ -1463,8 +1471,10 @@ static bool SniffImageFileWithoutExtension(LPCTSTR sFilePath) {
 	} else if ((header[0] == 0xff && header[1] == 0x0a) ||
 		(nSize >= 12 && memcmp(header, "\x00\x00\x00\x0cJXL\x20\x0d\x0a\x87\x0a", 12) == 0)) {
 		return true; // JXL
-	} else if (nSize >= 8 && !memcmp(header + 4, "ftyp", 4)) {
-		return true; // AVIF / HEIF (any brand, incl. CR3 and unspecified ftyp)
+	} else if (nSize >= 12 && !memcmp(header + 4, "ftyp", 4) &&
+		(!memcmp(header + 8, "avi", 3) || !memcmp(header + 8, "hei", 3) ||
+		!memcmp(header + 8, "hev", 3) || !memcmp(header + 8, "crx ", 4))) {
+		return true; // AVIF / HEIF / CR3 (image brands only: avi, hei, hev, crx)
 	} else if (nSize >= 4 && !memcmp(header, "qoif", 4)) {
 		return true; // QOI
 	} else if (nSize >= 4 && !memcmp(header, "8BPS", 4)) {
