@@ -18,14 +18,44 @@ static CString ParseCommandLineForIniName(LPCTSTR sCommandLine) {
 	if (sCommandLine == NULL) {
 		return CString();
 	}
-	LPCTSTR iniFile = Helpers::stristr(sCommandLine, _T("/ini"));
-	if (iniFile == NULL) {
-		return CString();
+	// F-L66: match "/ini" as a token, not a substring: an image path
+	// such as D:/initial/photo.jpg contains "/ini" but is not the
+	// switch. A hit only counts when the char before it is a space
+	// (or the start of the string) and the char after it is '=',
+	// a space, or the end of the string; otherwise keep searching.
+	LPCTSTR iniFile = NULL;
+	LPCTSTR pSearch = sCommandLine;
+	while (true) {
+		LPCTSTR pHit = Helpers::stristr(pSearch, _T("/ini"));
+		if (pHit == NULL) {
+			return CString();
+		}
+		bool bBeforeOk = (pHit == sCommandLine) || (pHit[-1] == _T(' '));
+		TCHAR cAfter = pHit[_tcslen(_T("/ini"))];
+		bool bAfterOk = (cAfter == 0) || (cAfter == _T('=')) || (cAfter == _T(' '));
+		if (bBeforeOk && bAfterOk) {
+			iniFile = pHit;
+			break;
+		}
+		pSearch = pHit + 1;
 	}
-	iniFile = iniFile + _tcslen(_T("/ini")) + 1;
-	LPCTSTR posSpace = _tcschr(iniFile, _T(' '));
-	CString iniFileName = (posSpace == NULL) ? CString(iniFile) : CString(iniFile, (int)(posSpace - iniFile));
-	return iniFileName;
+	iniFile = iniFile + _tcslen(_T("/ini"));
+	// F-L66: skip all separators ('=' and spaces) instead of a fixed
+	// +1: "/iniMy.ini" keeps its first letter and "/ini= custom.ini"
+	// does not yield an empty name. A leading quote is skipped and
+	// the name ends at the next space, the end of the string, or a
+	// closing quote.
+	while (*iniFile == _T('=') || *iniFile == _T(' ')) {
+		iniFile++;
+	}
+	if (*iniFile == _T('"')) {
+		iniFile++;
+	}
+	LPCTSTR posEnd = iniFile;
+	while (*posEnd != 0 && *posEnd != _T(' ') && *posEnd != _T('"')) {
+		posEnd++;
+	}
+	return CString(iniFile, (int)(posEnd - iniFile));
 }
 
 CSettingsProvider& CSettingsProvider::This() {
@@ -77,6 +107,16 @@ CSettingsProvider::CSettingsProvider(void) {
 		if (customIniFileName.GetLength() < 4 || customIniFileName.Right(4) != _T(".ini"))
 			customIniFileName = customIniFileName + _T(".ini");
 		m_sIniFileTitle = customIniFileName;
+	}
+	else if (!customIniFileName.IsEmpty())
+	{
+		// F-L66: a custom INI name containing '/' or '\' is still
+		// rejected (path-traversal defence) and falls back to the
+		// default INI, but the rejection is now logged instead of
+		// silent (log-only, per the Q14 decision).
+		CString sLog;
+		sLog.Format(_T("JPEGView: ignoring custom INI file name \"%s\" from the command line because it contains a path separator; using the default INI file\n"), (LPCTSTR)customIniFileName);
+		::OutputDebugString(sLog);
 	}
 
 	// Global INI file (at EXE location)
@@ -244,8 +284,18 @@ CSettingsProvider::CSettingsProvider(void) {
 	else if (sDeleteConfirmation.CompareNoCase(_T("Never")) == 0) {
 		m_eDeleteConfirmation = Helpers::DC_Never;
 	}
-	else {
+	else if (sDeleteConfirmation.CompareNoCase(_T("Always")) == 0) {
 		m_eDeleteConfirmation = Helpers::DC_Always;
+	}
+	else {
+		// F-L51: an unrecognised value falls back to the documented
+		// default (confirm only when there is no Recycle Bin)
+		// instead of silently confirming every delete; the illegal
+		// value is logged.
+		CString sLog;
+		sLog.Format(_T("JPEGView: ignoring illegal DeleteConfirmation value \"%s\"; using \"OnlyWhenNoRecycleBin\"\n"), (LPCTSTR)sDeleteConfirmation);
+		::OutputDebugString(sLog);
+		m_eDeleteConfirmation = Helpers::DC_OnlyWhenNoRecycleBin;
 	}
 
 	m_nMaxSlideShowFileListSize = GetInt(_T("MaxSlideShowFileListSizeKB"), 200, 100, 10000);
@@ -301,7 +351,7 @@ CSettingsProvider::CSettingsProvider(void) {
 	m_bStickyWindowSize = false;
 	m_bExplicitWindowRect = false;
 	if (m_defaultWindowRect.IsRectEmpty()) {
-		CString sAuto = GetString(_T("DefaultWindowRect"), _T(""));
+		CString sAuto = GetString(_T("DefaultWindowRect"), _T("image")); // F1: "image", the shipped ini value (F-L47)
 		if (sAuto.CompareNoCase(_T("max")) == 0) {
 			m_bDefaultMaximized = true;
 		}
@@ -322,7 +372,7 @@ CSettingsProvider::CSettingsProvider(void) {
 	m_colorHighlight = GetColor(_T("HighlightColor"), RGB(255, 205, 0));
 	m_colorSelected = GetColor(_T("SelectionColor"), RGB(255, 205, 0));
 	m_colorSlider = GetColor(_T("SliderColor"), RGB(255, 0, 80));
-	m_colorFileName = GetColor(_T("FileNameColor"), m_colorGUI);
+	m_colorFileName = GetColor(_T("FileNameColor"), RGB(255, 255, 255)); // F1: white, the shipped ini value
 	m_colorTransparency = GetColor(_T("TransparencyColor"), m_colorBackground);
 
 	m_defaultGUIFont = GetString(_T("DefaultGUIFont"), _T("Default"));
@@ -364,22 +414,30 @@ CSettingsProvider::CSettingsProvider(void) {
 	}
 
 	CString sUnit = GetString(_T("Units"), _T("auto"));
-	if (sUnit.CompareNoCase(_T("auto")) == 0) {
+	if (sUnit.CompareNoCase(_T("english")) == 0) {
+		m_eMeasureUnit = Helpers::MU_English;
+	}
+	else if (sUnit.CompareNoCase(_T("metric")) == 0) {
+		m_eMeasureUnit = Helpers::MU_Metric;
+	}
+	else {
+		// F-L51: "auto" and anything unrecognised both follow the
+		// locale; a garbage value no longer silently forces metric.
+		// The illegal value is logged.
+		if (sUnit.CompareNoCase(_T("auto")) != 0) {
+			CString sLog;
+			sLog.Format(_T("JPEGView: ignoring illegal Units value \"%s\"; using the locale default\n"), (LPCTSTR)sUnit);
+			::OutputDebugString(sLog);
+		}
 		TCHAR buffer[2];
 		::GetLocaleInfo(LOCALE_USER_DEFAULT, LOCALE_IMEASURE, (LPTSTR)&buffer, 2);
 		buffer[1] = 0;
 		m_eMeasureUnit = (buffer[0] == _T('1')) ? Helpers::MU_English : Helpers::MU_Metric;
 	}
-	else if (sUnit.CompareNoCase(_T("english")) == 0) {
-		m_eMeasureUnit = Helpers::MU_English;
-	}
-	else {
-		m_eMeasureUnit = Helpers::MU_Metric;
-	}
 
 	m_minimalWindowSize = GetSize(_T("MinimalWindowSize"), CSize(320, 240));
 	m_minimalDisplayTime = GetInt(_T("MinimalDisplayTime"), 0, 0, 1000);
-	m_userCropAspectRatio = GetSize(_T("UserCropAspectRatio"), CSize(1, 1));
+	m_userCropAspectRatio = GetSize(_T("UserCropAspectRatio"), CSize(14, 11)); // F1: 14 11, the shipped ini value
 	if (m_userCropAspectRatio.cx <= 0 || m_userCropAspectRatio.cy <= 0) {
 		m_userCropAspectRatio = CSize(1, 1);
 	}
@@ -442,8 +500,11 @@ CSettingsProvider::CSettingsProvider(void) {
 	m_DefaultFixedCropSize = GetSize(_T("DefaultFixedCropSize"), CSize(320, 200));
 
 	// read all user commands
+	// F-L56: tolerate up to 4 consecutive empty keys (a gap no longer
+	// truncates the list) and stop at index 64 at the latest.
 	CString sCmd;
 	int nIndex = 0;
+	int nGapIndex = 0;
 	do {
 		CString sKey;
 		sKey.Format(_T("UserCmd%d"), nIndex++);
@@ -453,13 +514,19 @@ CSettingsProvider::CSettingsProvider(void) {
 			if (pUserCmd->IsValid()) {
 				m_userCommands.push_back(pUserCmd);
 			}
+			nGapIndex = 0;
+		} else {
+			nGapIndex++;
 		}
-	} while (sCmd.GetLength() > 0 || nIndex <= 3);
+	} while (nGapIndex <= 3 && nIndex < 64);
 
 	// read all open with commands
+	// F-L56: same rule as the UserCmd loop above: tolerate up to 4
+	// consecutive empty keys, stop at index 64 at the latest.
+	// "[deleted]" markers still count as present (nGapIndex = 0).
 	nIndex = 0;
 	m_nNextOpenWithIndex = 0;
-	int nGapIndex = 0;
+	nGapIndex = 0;
 	do {
 		CString sKey;
 		sKey.Format(_T("OpenWith%d"), nIndex++);
@@ -476,7 +543,7 @@ CSettingsProvider::CSettingsProvider(void) {
 		} else {
 			nGapIndex++;
 		}
-	} while (nGapIndex <= 2);
+	} while (nGapIndex <= 3 && nIndex < 64);
 	
 }
 
@@ -904,8 +971,19 @@ void CSettingsProvider::ReadIniFile(LPCTSTR fileName, IniHashMap* keyMap, TCHAR*
 		while (*current != 0 && !_istspace(*current) && *current != _T('=')) current++;
 		LPCTSTR value = current;
 		if (*current != 0) {
+			// F-L67: tolerate spaces around '='. The key scan stops
+			// at whitespace or '=', so for "Key = value" consuming a
+			// single separator used to leave the value as "= value".
+			// Skip whitespace first, then a single '=', then
+			// whitespace again before taking the value (an empty
+			// value is "", which then follows the F-L50 fall-through
+			// to the global INI / default).
 			*current++ = 0;
 			while (*current != 0 && _istspace(*current)) current++;
+			if (*current == _T('=')) {
+				current++;
+				while (*current != 0 && _istspace(*current)) current++;
+			}
 			value = current;
 		}
 		if (*key != 0) {
@@ -916,16 +994,21 @@ void CSettingsProvider::ReadIniFile(LPCTSTR fileName, IniHashMap* keyMap, TCHAR*
 }
 
 CString CSettingsProvider::GetString(LPCTSTR sKey, LPCTSTR sDefault) {
+	// F-L50: a present-but-empty key is treated as missing: it no
+	// longer shadows the global value (or the default). This also
+	// keeps GetInt/GetDouble/GetBool correct, since they read through
+	// GetString. Trade-off (accepted, Q22): an empty key can no longer
+	// be used to explicitly clear a non-empty global value.
 	if (m_bUserINIExists) {
 		// try first user path
 		LPCTSTR value = ReadUserIniString(sKey);
-		if (value != NULL) {
+		if (value != NULL && *value != 0) {
 			return CString(value);
 		}
 	}
 	// finally global path if not found in user path
 	LPCTSTR value = ReadGlobalIniString(sKey);
-	if (value == NULL) {
+	if (value == NULL || *value == 0) {
 		return CString(sDefault);
 	}
 	return CString(value);
@@ -1006,14 +1089,33 @@ CRect CSettingsProvider::GetRect(LPCTSTR sKey, const CRect& defaultRect) {
 	if (s.IsEmpty()) {
 		return defaultRect;
 	}
-	int nLeft, nTop, nRight, nBottom;
-	if (_stscanf((LPCTSTR)s, _T(" %d %d %d %d "), &nLeft, &nTop, &nRight, &nBottom) == 4) {
-		CRect newRect = CRect(nLeft, nTop, nRight, nBottom);
-		newRect.NormalizeRect();
-		return newRect;
-	} else {
+	// F-L53: strict parse like GetInt/GetDouble: _tcstol with an end
+	// pointer, requiring the whole string to be consumed (leading /
+	// trailing whitespace allowed, trailing garbage rejected), and
+	// every component within [-65535, 65535] (MAX_IMAGE_DIMENSION);
+	// anything else falls back to the default.
+	LPCTSTR p = (LPCTSTR)s;
+	long nValues[4];
+	for (int i = 0; i < 4; i++) {
+		TCHAR* pEnd = NULL;
+		nValues[i] = _tcstol(p, &pEnd, 10);
+		if (pEnd == p) {
+			return defaultRect;
+		}
+		p = pEnd;
+	}
+	while (*p != 0 && _istspace(*p)) p++;
+	if (*p != 0) {
 		return defaultRect;
 	}
+	for (int i = 0; i < 4; i++) {
+		if (nValues[i] < -65535 || nValues[i] > 65535) {
+			return defaultRect;
+		}
+	}
+	CRect newRect = CRect((int)nValues[0], (int)nValues[1], (int)nValues[2], (int)nValues[3]);
+	newRect.NormalizeRect();
+	return newRect;
 }
 
 CSize CSettingsProvider::GetSize(LPCTSTR sKey, const CSize& defaultSize) {
@@ -1021,14 +1123,29 @@ CSize CSettingsProvider::GetSize(LPCTSTR sKey, const CSize& defaultSize) {
 	if (s.IsEmpty()) {
 		return defaultSize;
 	}
-	int nWidth, nHeight;
-	if (_stscanf((LPCTSTR)s, _T(" %d %d "), &nWidth, &nHeight) == 2) {
-		nWidth = max(1, nWidth);
-		nHeight = max(1, nHeight);
-		return CSize(nWidth, nHeight);
-	} else {
+	// F-L53: strict parse like GetRect above: the whole string must
+	// be consumed (trailing garbage is rejected) and every component
+	// must be within [1, 100000]. Values below 1 still clamp to 1 as
+	// before (the old max(1, n) floor); values above 100000 fall back
+	// to the default.
+	LPCTSTR p = (LPCTSTR)s;
+	long nValues[2];
+	for (int i = 0; i < 2; i++) {
+		TCHAR* pEnd = NULL;
+		nValues[i] = _tcstol(p, &pEnd, 10);
+		if (pEnd == p) {
+			return defaultSize;
+		}
+		p = pEnd;
+	}
+	while (*p != 0 && _istspace(*p)) p++;
+	if (*p != 0) {
 		return defaultSize;
 	}
+	if (nValues[0] > 100000 || nValues[1] > 100000) {
+		return defaultSize;
+	}
+	return CSize((int)max(1L, nValues[0]), (int)max(1L, nValues[1]));
 }
 
 COLORREF CSettingsProvider::GetColor(LPCTSTR sKey, COLORREF defaultColor) {
@@ -1038,6 +1155,12 @@ COLORREF CSettingsProvider::GetColor(LPCTSTR sKey, COLORREF defaultColor) {
 		return defaultColor;
 	}
 	if (_stscanf(sColor, _T(" %d %d %d"), &nRed, &nGreen, &nBlue) == 3) {
+		// F-L52: clamp each channel to [0, 255] (same min/max pattern
+		// as the ColorCorrection clamp): without it RGB() truncates
+		// through BYTE, so 300 became 44 and -1 became 255.
+		nRed = min(255, max(0, nRed));
+		nGreen = min(255, max(0, nGreen));
+		nBlue = min(255, max(0, nBlue));
 		return RGB(nRed, nGreen, nBlue);
 	} else {
 		return defaultColor;
@@ -1082,7 +1205,7 @@ bool CSettingsProvider::WriteString(LPCTSTR sKey, LPCTSTR sString) {
 
 bool CSettingsProvider::WriteDouble(LPCTSTR sKey, double dValue) {
 	TCHAR buff[32];
-	_stprintf_s(buff, 32, _T("%.2f"), dValue);
+	_stprintf_s(buff, 32, _T("%.17g"), dValue);
 	return WriteString(sKey, buff);
 }
 
