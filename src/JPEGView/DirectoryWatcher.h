@@ -27,7 +27,6 @@ private:
 	HANDLE m_hThread; // watchdog thread
 	HANDLE m_threadFinishedEvent; // set by the worker as its last action; the only safe-delete criterion (P0-4)
 	HWND m_hTargetWindow;
-	bool m_bTerminate;
 
 	CString m_sCurrentDirectory;
 	CString m_sCurrentFile;

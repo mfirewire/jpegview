@@ -31,7 +31,6 @@ CDirectoryWatcher::CDirectoryWatcher(HWND hTargetWindow)
 	m_terminateEvent = ::CreateEvent(0, TRUE, FALSE, NULL);
 	m_newDirectoryEvent = ::CreateEvent(0, TRUE, FALSE, NULL);
 	m_bModificationTimeValid = FALSE;
-	m_bTerminate = false;
 	m_lastFileChangedTick = 0;
 
 	// P0-4: manual-reset event, set by the worker right before it leaves
@@ -61,7 +60,6 @@ CDirectoryWatcher::~CDirectoryWatcher(void) {
 }
 
 bool CDirectoryWatcher::Terminate() {
-	m_bTerminate = true;
 	if (m_hThread == NULL) {
 		return true;
 	}

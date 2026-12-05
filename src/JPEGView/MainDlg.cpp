@@ -1599,6 +1599,14 @@ void CMainDlg::ExecuteCommand(int nCommand) {
 		case IDM_SAVE:
 		case IDM_SAVE_SCREEN:
 		case IDM_SAVE_ALLOW_NO_PROMPT:
+			// F-L03: in movie mode the menu greys IDM_SAVE, but the
+			// shortcut still reached here. Only IDM_SAVE is greyed;
+			// IDM_SAVE_SCREEN / IDM_SAVE_ALLOW_NO_PROMPT share this
+			// case but are not in the greying table, so they stay
+			// unguarded.
+			if (m_bMovieMode && nCommand == IDM_SAVE) {
+				break;
+			}
 			if (m_pCurrentImage != NULL) {
 				if (nCommand == IDM_SAVE_ALLOW_NO_PROMPT && sp.SaveWithoutPrompt() && !m_pCurrentImage->IsClipboardImage()) {
 					SaveImageNoPrompt(CurrentFileName(false), true);
@@ -1608,6 +1616,11 @@ void CMainDlg::ExecuteCommand(int nCommand) {
 			}
 			break;
 		case IDM_RELOAD:
+			// F-L03: the menu greys this in movie mode, but the shortcut
+			// still reached here.
+			if (m_bMovieMode) {
+				break;
+			}
 			ReloadImage(false);
 			break;
 		case IDM_RELOAD_FULLSIZE:
@@ -1638,6 +1651,11 @@ void CMainDlg::ExecuteCommand(int nCommand) {
 			}
 			break;
 		case IDM_PRINT:
+			// F-L03: the menu greys this in movie mode, but the shortcut
+			// still reached here.
+			if (m_bMovieMode) {
+				break;
+			}
 			if (m_pCurrentImage != NULL) {
 				StopAnimation(); // stop any running animation
 				if (m_pPrintImage->Print(this->m_hWnd, m_pCurrentImage, *m_pImageProcParams, CreateDefaultProcessingFlags(), m_pFileList->Current())) {
@@ -1667,6 +1685,11 @@ void CMainDlg::ExecuteCommand(int nCommand) {
 			}
 			break;
 		case IDM_BATCH_COPY:
+			// F-L03: the menu greys this in movie mode, but the shortcut
+			// still reached here.
+			if (m_bMovieMode) {
+				break;
+			}
 			if (m_pCurrentImage != NULL) {
 				BatchCopy();
 			}

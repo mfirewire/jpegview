@@ -7,29 +7,67 @@
 #include "NLS.h"
 #include <gdiplus.h>
 
-static void CopyOriginalFileNameToClipboard(LPCWSTR filename) {
+static bool CopyOriginalFileNameToClipboard(LPCWSTR filename, bool bEmptyClipboard) {
 	int fileNameLength = (int)wcslen(filename);
 	DWORD fileNameLengthBytes = sizeof(wchar_t) * (fileNameLength + 1);
 	DROPFILES df = {sizeof(DROPFILES), {0, 0}, 0, TRUE};
 	HGLOBAL hMem = ::GlobalAlloc(GMEM_ZEROINIT|GMEM_MOVEABLE|GMEM_DDESHARE, sizeof(DROPFILES) + fileNameLengthBytes + sizeof(wchar_t)); // for double NULL char
+	if (hMem == NULL) {
+		return false;
+	}
 	int offset = sizeof(DROPFILES) / sizeof(wchar_t);
 	WCHAR *pGlobal = (WCHAR *) ::GlobalLock(hMem);
+	if (pGlobal == NULL) {
+		::GlobalFree(hMem);
+		return false;
+	}
 	::CopyMemory(pGlobal, &df, sizeof(DROPFILES));
 	::CopyMemory(pGlobal + offset, filename, fileNameLengthBytes); // that's pGlobal + 20 bytes (the size of DROPFILES);
 	pGlobal[offset + fileNameLength + 1] = 0; // add additional NULL character
 	::GlobalUnlock(hMem);
-	::SetClipboardData(CF_HDROP, hMem);
+	// F-L02: empty only after the allocation and lock succeeded, and only
+	// when the caller asks: DoCopy already emptied the clipboard and placed
+	// the DIB, so emptying here would destroy it. On failure the previous
+	// clipboard contents survive.
+	if (bEmptyClipboard) {
+		::EmptyClipboard();
+	}
+	if (::SetClipboardData(CF_HDROP, hMem) == NULL) {
+		// The handle belongs to the clipboard only on success; on failure
+		// it is still ours and must be freed.
+		::GlobalFree(hMem);
+		return false;
+	}
+	return true;
 }
 
-static void CopyFileNameTextToClipboard(LPCWSTR filename) {
+static bool CopyFileNameTextToClipboard(LPCWSTR filename, bool bEmptyClipboard) {
 	int fileNameLength = (int)wcslen(filename);
 	DWORD fileNameLengthBytes = sizeof(wchar_t) * (fileNameLength + 1);
 	HGLOBAL hMem = ::GlobalAlloc(GMEM_ZEROINIT | GMEM_MOVEABLE | GMEM_DDESHARE, fileNameLengthBytes + sizeof(wchar_t)); // for double NULL char
+	if (hMem == NULL) {
+		return false;
+	}
 	WCHAR* pGlobal = (WCHAR*) ::GlobalLock(hMem);
+	if (pGlobal == NULL) {
+		::GlobalFree(hMem);
+		return false;
+	}
 	::CopyMemory(pGlobal, filename, fileNameLengthBytes);
 	pGlobal[fileNameLength + 1] = 0; // add additional NULL character
 	::GlobalUnlock(hMem);
-	::SetClipboardData(CF_UNICODETEXT, hMem);
+	// F-L02: empty only after the allocation and lock succeeded, so a
+	// failure leaves the previous clipboard contents intact.
+	if (bEmptyClipboard) {
+		::EmptyClipboard();
+	}
+	if (::SetClipboardData(CF_UNICODETEXT, hMem) == NULL) {
+		// The handle belongs to the clipboard only on success; on failure
+		// it is still ours and must be freed.
+		::GlobalFree(hMem);
+		return false;
+	}
+	return true;
 }
 
 void CClipboard::CopyImageToClipboard(HWND hWnd, CJPEGImage * pImage, LPCTSTR fileName) {
@@ -353,7 +391,12 @@ void CClipboard::DoCopy(HWND hWnd, int nWidth, int nHeight, const void* pSourceI
 	}
 
 	if (fileName != NULL) {
-		CopyOriginalFileNameToClipboard(fileName);
+		// F-L02: the return value is deliberately ignored -- the DIB is
+		// already on the clipboard, so a failed filename copy must not
+		// disturb it. No EmptyClipboard here either: the clipboard was
+		// already emptied above and the DIB placed, so the helper must
+		// not empty it again.
+		CopyOriginalFileNameToClipboard(fileName, false);
 	}
 
 	::CloseClipboard();
@@ -363,9 +406,17 @@ void CClipboard::DoCopyFileNameText(HWND hWnd, LPCTSTR fileName) {
 	if (!::OpenClipboard(hWnd)) {
 		return;
 	}
-	::EmptyClipboard();
-
-	CopyFileNameTextToClipboard(fileName);
+	// F-L02: allocate and lock first (inside the helper); the clipboard is
+	// only emptied once the new data exists, so a failure leaves the
+	// previous contents intact.
+	if (!CopyFileNameTextToClipboard(fileName, true)) {
+		::CloseClipboard();
+		// R-A15: report after releasing the clipboard, so the modal box
+		// does not hold the clipboard open. The wording follows the main
+		// copy path ("Could not copy the image to the clipboard.").
+		::MessageBox(hWnd, CNLS::GetString(_T("Could not copy the file name to the clipboard.")), _T("JPEGView"), MB_OK | MB_ICONERROR);
+		return;
+	}
 
 	::CloseClipboard();
 }
