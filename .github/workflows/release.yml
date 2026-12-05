@@ -136,12 +136,12 @@ jobs:
       shell: powershell
       run: echo "short_sha=$(git rev-parse --short "${{ github.sha }}")" >> $env:GITHUB_ENV
     - name: Download Win32 artifact
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@v8
       with:
         name: jpegview-win32-${{ env.short_sha }}
         path: release-artifacts/win32
     - name: Download x64 artifact
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@v8
       with:
         name: jpegview-x64-${{ env.short_sha }}
         path: release-artifacts/x64
