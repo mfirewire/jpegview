@@ -1,13 +1,5 @@
 #pragma once
 
-// Signed rational number: numerator/denominator
-class SignedRational {
-public:
-	SignedRational(int num, int denom) { Numerator = num; Denominator = denom; }
-	int Numerator;
-	int Denominator;
-};
-
 // Unsigned rational number: numerator/denominator
 class Rational {
 public:

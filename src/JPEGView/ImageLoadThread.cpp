@@ -2899,6 +2899,10 @@ public:
 	// would newly reject files that open today. A zero dimension
 	// carries no image data either; CheckIFD would reject it, so it is
 	// excluded here rather than newly rejecting the file.
+	// JPEG-compressed (compression 6/7) thumbnail IFDs are still fully checked
+	// as long as their nominal tags are complete and NewSubfileType bit 0 is
+	// clear: excluding all JPEG IFDs would destroy the intercept use case
+	// (the fixture itself is JPEG-compressed).
 	static bool HasImageData(const TiffGateIFD& info) {
 		if ((info.newSubfileType & 1) != 0) {
 			return false;
