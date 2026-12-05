@@ -353,6 +353,7 @@ The file '%s' could not be copied!	Datoteke '%s' ni bilo mogoče kopirati!
 The file '%s' could not be read!	Datoteke '%s' ni bilo mogoče prebrati!
 The file '%s' could not be renamed!	Datoteke '%s' ni bilo mogoče preimenovati!
 The file '%s' does not contain a list of file names!	Datoteka '%s' ne vsebuje seznama imen datotek!
+Can't delete file	
 The file is read-only!	Datoteka je samo za branje!
 The following file extensions cannot be unregistered because they have been registered in the 'local machine' registry area.	Naslednjih datotečnih končnic ni mogoče preklicati iz registracije, ker so bile registrirane v območju registra 'lokalni stroj'.
 The following image extensions are protected by the operating system.	Naslednje slikovne končnice so zaščitene z operacijskim sistemom.

@@ -353,6 +353,7 @@ The file '%s' could not be copied!	Pliku '%s' nie można skopiować!
 The file '%s' could not be read!	Pliku '%s' nie można odczytać!
 The file '%s' could not be renamed!	Nie można zmianić nazwy pliku '%s'!
 The file '%s' does not contain a list of file names!	Plik '%s' nie zawiera listy nazw plików!
+Can't delete file	
 The file is read-only!	Ten plik jest tylko do odczytu!
 The following file extensions cannot be unregistered because they have been registered in the 'local machine' registry area.	Następujące rozszerzenia plików nie mogą być zarejestrowane ponieważ zarejestrowano je już w sekcji 'local machine' rejestru.
 The following image extensions are protected by the operating system.	Następujące rozszerzenia plików są chronione przez system operacyjny.

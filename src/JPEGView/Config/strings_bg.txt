@@ -353,6 +353,7 @@ The file '%s' could not be copied!	Файлът '%s' не можа да бъде
 The file '%s' could not be read!	Файлът '%s' не можа да бъде прочетен!
 The file '%s' could not be renamed!	Файлът '%s' не можа да бъде преименуван!
 The file '%s' does not contain a list of file names!	Файлът '%s' не съдържа списък с имена на файлове!
+Can't delete file	
 The file is read-only!	Файлът е само за четене!
 The following file extensions cannot be unregistered because they have been registered in the 'local machine' registry area.	Следните файлови разширения не могат да бъдат дерегистрирани, тъй като са били регистрирани в областта на регистъра "локална машина".
 The following image extensions are protected by the operating system.	Следните разширения на изображения са защитени от операционната система.

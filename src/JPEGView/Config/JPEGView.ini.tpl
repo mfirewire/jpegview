@@ -10,9 +10,10 @@
 ; * These options control how JPEGView operates
 ; *****************************************************************************
 
-; Only set this to true if writing to the EXE directory makes sense, e.g. on an installation on
-; an USB memory stick. Never set it to true when the EXE is located in the 'Program Files' folder,
-; with Windows versions newer than Windows XP this would not work!
+; The shipped default is true (EXE mode). True only works when the EXE directory is
+; writable: if the EXE lives in a protected folder such as 'Program Files', settings
+; cannot be saved there unless the program runs elevated, so set this to false to
+; keep the settings in %APPDATA%\JPEGView\ instead.
 StoreToEXEPath=true
 
 ; If set to true, only one single instance of JPEGView runs at any time, if false multiple instances are allowed

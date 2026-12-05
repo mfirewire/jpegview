@@ -353,6 +353,7 @@ The file '%s' could not be copied!	Súbor '%s' nebolo možné skopírovať!
 The file '%s' could not be read!	Súbor '%s' nebolo možné prečítať!
 The file '%s' could not be renamed!	Súbor '%s' nebolo možné premenovať!
 The file '%s' does not contain a list of file names!	Súbor '%s' neobsahuje zoznam názvov súborov!
+Can't delete file	
 The file is read-only!	Súbor je len na čítanie!
 The following file extensions cannot be unregistered because they have been registered in the 'local machine' registry area.	Registráciu nasledujúcich koncoviek súborov nie je možné zrušiť, pretože sú zaregistrované v oblasti registrov 'local machine'.
 The following image extensions are protected by the operating system.	Nasledujúce koncovky obrázkov sú chránené operačným systémom.

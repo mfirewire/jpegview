@@ -353,6 +353,7 @@ The file '%s' could not be copied!	'%s' dosyası kopyalanamadı!
 The file '%s' could not be read!	'%s' dosyası okunamadı!
 The file '%s' could not be renamed!	'%s' dosyası yeniden adlandırılamadı!
 The file '%s' does not contain a list of file names!	'%s'dosyasında dosya adları listesi bulunamadı!
+Can't delete file	
 The file is read-only!	Dosya salt okunur!
 The following file extensions cannot be unregistered because they have been registered in the 'local machine' registry area.	Şu dosya uzantıları 'local machine' kayıt defteri bölgesinde kayıtlı olduğundan kayıtları kaldırılamadı.
 The following image extensions are protected by the operating system.	Şu görsel uzantıları işletim sistemi tarafından korunuyor.

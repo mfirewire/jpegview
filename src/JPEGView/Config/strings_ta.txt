@@ -353,6 +353,7 @@ The file '%s' could not be copied!		'%s' கோப்பை நகலெடு�
 The file '%s' could not be read!		'%s' கோப்பைப் படிக்க முடியவில்லை!
 The file '%s' could not be renamed!		'%s' கோப்பை மறுபெயரிட முடியவில்லை!
 The file '%s' does not contain a list of file names!		'%s' கோப்பில் கோப்பு பெயர்களின் பட்டியல் இல்லை!
+Can't delete file	
 The file is read-only!		கோப்பு படிக்க மட்டுமே!
 The following file extensions cannot be unregistered because they have been registered in the 'local machine' registry area.		பின்வரும் கோப்பு நீட்டிப்புகள் 'உள்ளூர் இயந்திரம்' பதிவுப் பகுதியில் பதிவு செய்யப்பட்டுள்ளதால் அவற்றைப் பதிவு செய்ய முடியாது.
 The following image extensions are protected by the operating system.		பின்வரும் பட நீட்டிப்புகள் இயக்க முறைமையால் பாதுகாக்கப்படுகின்றன.

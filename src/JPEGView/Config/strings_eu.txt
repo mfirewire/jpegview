@@ -353,6 +353,7 @@ The file '%s' could not be copied!
 The file '%s' could not be read!	'%s' agiria ezin da irakurri!
 The file '%s' could not be renamed!	
 The file '%s' does not contain a list of file names!	'%s' agirak ez du agiri izenen zerradarik!
+Can't delete file	
 The file is read-only!	Agiria irakurtzeko-bakarrik da!
 The following file extensions cannot be unregistered because they have been registered in the 'local machine' registry area.	Hurrengo agiri hedapenak ezin dira deserregistratu 'tokiko makina' erregistro eremuan erregistraturik daudelako.
 The following image extensions are protected by the operating system.	Hurrengo irudi hedapenak sistema eragileak babesturik daude.

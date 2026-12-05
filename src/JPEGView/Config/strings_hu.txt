@@ -353,6 +353,7 @@ The file '%s' could not be copied!	A '%s' fájl nem másolható!
 The file '%s' could not be read!	A '%s' fájl nem olvasható!
 The file '%s' could not be renamed!	A '%s' fájlt nem sikerült átnevezni!
 The file '%s' does not contain a list of file names!	A '%s' fájl nem tartalmazza a fájlnevek listáját!
+Can't delete file	
 The file is read-only!	A fájl csak olvasható!
 The following file extensions cannot be unregistered because they have been registered in the 'local machine' registry area.	A következő fájlkiterjesztések regisztrációját nem lehet törölni, mert a „helyi gép” regisztrációs területen vannak regisztrálva.
 The following image extensions are protected by the operating system.	Az alábbi képkiterjesztéseket az operációs rendszer védi.

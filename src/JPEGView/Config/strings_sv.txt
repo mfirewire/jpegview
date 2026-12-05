@@ -353,6 +353,7 @@ The file '%s' could not be copied!
 The file '%s' could not be read!	Filen '%s' kunde inte läsas!
 The file '%s' could not be renamed!	
 The file '%s' does not contain a list of file names!	Filen '%s' innehåller ingen lista på filnamn!
+Can't delete file	
 The file is read-only!	 Filen är skrivskyddad!
 The following file extensions cannot be unregistered because they have been registered in the 'local machine' registry area.	Följande filtillägg kan inte avregistreras eftersom de har registrerats i registersektionen 'HKEY_LOCAL_MACHINE'.
 The following image extensions are protected by the operating system.	Följande filtillägg skyddas av operativsystemet.

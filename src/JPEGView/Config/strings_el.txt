@@ -353,6 +353,7 @@ The file '%s' could not be copied!	Το αρχείο '%s' δεν μπόρεσε 
 The file '%s' could not be read!	Το αρχείο '%s' δεν μπόρεσε να διαβαστεί!
 The file '%s' could not be renamed!	Το αρχείο '%s' δεν μπόρεσε να μετονομαστεί!
 The file '%s' does not contain a list of file names!	Το αρχείο '%s' δεν περιέχει λίστα με ονόματα αρχείων!
+Can't delete file	
 The file is read-only!	Το αρχείο είναι μόνο για ανάγνωση!
 The following file extensions cannot be unregistered because they have been registered in the 'local machine' registry area.	Οι ακόλουθες επεκτάσεις αρχείων δεν μπορούν να αφαιρεθούν επειδή έχουν καταχωρηθεί στην περιοχή μητρώου 'local machine'.
 The following image extensions are protected by the operating system.	Οι ακόλουθες επεκτάσεις αρχείων προστατεύονται από το λειτουργικό σύστημα.

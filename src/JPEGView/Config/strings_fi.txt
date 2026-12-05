@@ -353,6 +353,7 @@ The file '%s' could not be copied!	Tiedostoa '%s' ei voitu kopioida!
 The file '%s' could not be read!	Tiedostoa '%s' ei voitu lukea!
 The file '%s' could not be renamed!	Tiedostoa '%s' ei voitu nimetä uudelleen!
 The file '%s' does not contain a list of file names!	Tiedosto '%s' ei sisällä luetteloa tiedostonimistä!
+Can't delete file	
 The file is read-only!	Tiedosto on 'vain luku'!
 The following file extensions cannot be unregistered because they have been registered in the 'local machine' registry area.	Seuraavien tiedostopäätteiden rekisterimerkintöjä ei voi poistaa, koska ne kuuluvat HKEY_LOCAL_MACHINE -haaraan.
 The following image extensions are protected by the operating system.	Seuraavat kuvatiedostojen tiedostopäätteet ovat käyttöjärjestelmän suojaamia.

@@ -353,6 +353,7 @@ The file '%s' could not be copied!	%s' 파일을 복사할 수 없습니다!
 The file '%s' could not be read!	'%s' 파일을 읽을 수 없습니다!
 The file '%s' could not be renamed!	'%s' 파일의 이름을 바꿀 수 없습니다!
 The file '%s' does not contain a list of file names!	''%s' 파일에 파일 이름 목록이 없습니다!
+Can't delete file	
 The file is read-only!	파일이 읽기 전용입니다!
 The following file extensions cannot be unregistered because they have been registered in the 'local machine' registry area.	다음 파일 확장지는 '로컬 컴퓨터' 레지스트리 영역에 등록되어 있으므로 등록을 취소할 수 없습니다.
 The following image extensions are protected by the operating system.	다음 이미지 확장자는 운영 체제에 의해 보호됩니다

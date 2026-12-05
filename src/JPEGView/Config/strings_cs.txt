@@ -353,6 +353,7 @@ The file '%s' could not be copied!
 The file '%s' could not be read!	Soubor '%s' nemohl být přečten!
 The file '%s' could not be renamed!	
 The file '%s' does not contain a list of file names!	Soubor '%s' neobsahuje seznam jmen souborů!
+Can't delete file	
 The file is read-only!	Rozměr obrázku je jen k přečtení!
 The following file extensions cannot be unregistered because they have been registered in the 'local machine' registry area.	Následující přípony soborů nemohou být odregistrovány protože byly registrovány v 'místním počítači' registru.
 The following image extensions are protected by the operating system.	Následující přípony obrázků jsou chráněny operačním systémem.

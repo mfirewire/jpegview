@@ -353,6 +353,7 @@ The file '%s' could not be copied!
 The file '%s' could not be read!	O arquivo '%s' não pode ser lido!
 The file '%s' could not be renamed!	
 The file '%s' does not contain a list of file names!	O arquivo '%s' não contém uma lista de nomes de arquivos!
+Can't delete file	
 The file is read-only!	O arquivo é somente leitura!
 The following file extensions cannot be unregistered because they have been registered in the 'local machine' registry area.	Não foi possível remover a associação das seguintes extensões de ficheiros porque a associação foi registada na área de registo da máquina local.
 The following image extensions are protected by the operating system.	Estes tipos de ficheiro estão protegidos pelo sistema operativo.

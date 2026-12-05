@@ -356,6 +356,7 @@ The file '%s' could not be copied!	このファイルをコピーできません
 The file '%s' could not be read!	 このファイルを読み込めません。 %s
 The file '%s' could not be renamed!	このファイルを改名できません。 %s
 The file '%s' does not contain a list of file names!	このファイル内にファイル名の一覧はありません。 %s
+Can't delete file	
 The file is read-only!	このファイルは読み取り専用です。
 The following file extensions cannot be unregistered because they have been registered in the 'local machine' registry area.	以下の拡張子は、レジストリの 'local machine' 内で関連付けされているので登録を解除できません。
 The following image extensions are protected by the operating system.	以下の画像用の拡張子は Windows によって保護されています。

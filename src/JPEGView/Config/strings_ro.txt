@@ -353,6 +353,7 @@ The file '%s' could not be copied!
 The file '%s' could not be read!	Fişierul '%s' nu poate fi citit!
 The file '%s' could not be renamed!	
 The file '%s' does not contain a list of file names!	Fişierul '%s' nu conţine o listă de nume de fişiere!
+Can't delete file	
 The file is read-only!	Fişierul este read-only (se poate doar citit nu şi modifica)!
 The following file extensions cannot be unregistered because they have been registered in the 'local machine' registry area.	
 The following image extensions are protected by the operating system.	

@@ -356,6 +356,7 @@ The file '%s' could not be copied!
 The file '%s' could not be read!	Неможливо прочитати файл '%s'.
 The file '%s' could not be renamed!	
 The file '%s' does not contain a list of file names!	В файлі '%s' немає списку імен файлів.
+Can't delete file	
 The file is read-only!	Цей файл тільки для читання!
 The following file extensions cannot be unregistered because they have been registered in the 'local machine' registry area.	У цих файлових розширень не можна зняти реєстрацію, оскільки в реєстрі вони зареєстровані в гілці 'Local Machine'.
 The following image extensions are protected by the operating system.	Наступні розширення графічних файлів захищені операційною системою.

@@ -354,6 +354,7 @@ The file '%s' could not be copied!	無法複製文件'%s'！
 The file '%s' could not be read!	無法讀取文件'%s'！
 The file '%s' could not be renamed!	無法重命名文件'%s'！
 The file '%s' does not contain a list of file names!	文件'%s'不包含文件名列表！
+Can't delete file	
 The file is read-only!	只讀文件！
 The following file extensions cannot be unregistered because they have been registered in the 'local machine' registry area.	無法註冊以下文件擴展名，因為在“本機”註冊表區域中已註冊它們。
 The following image extensions are protected by the operating system.	以下圖片擴展名被操作系統保護。

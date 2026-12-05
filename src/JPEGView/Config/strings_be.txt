@@ -353,6 +353,7 @@ The file '%s' could not be copied!
 The file '%s' could not be read!	Файл '%s' нечытэльны!
 The file '%s' could not be renamed!	
 The file '%s' does not contain a list of file names!	У файле '%s' няма сьпісу назваў файлаў!
+Can't delete file	
 The file is read-only!	Гэты файл толькі для чытаньня!
 The following file extensions cannot be unregistered because they have been registered in the 'local machine' registry area.	
 The following image extensions are protected by the operating system.	
