@@ -634,6 +634,7 @@ DefaultSaveFormat=jpg
 ; Quality when saving JPEG files (in 0..100 where 100 is the highest quality)
 JPEGSaveQuality=85
 
+; NOTE: every JPEG save re-encodes (decode -> re-encode); there is no lossless passthrough, even with no edits.
 ; Chroma subsampling when saving JPEG files: 444 keeps full chroma resolution
 ; (best quality, larger files), 422 halves it horizontally, 420 (default)
 ; halves it in both directions (smallest files, the historical behaviour)

@@ -44,6 +44,15 @@ Tests:
 
 Other changes:
 - Localization: the right-click menu items 'Show HDR', 'Show RAW image', 'Convert to JXL...' and 'Recognize text (OCR)' are now translated in all 29 supported languages (they were English-only); the Russian and Ukrainian standalone readme, keymap README, keymap defaults and install guide are removed and everything falls back to the English files, while the Russian/Ukrainian UI translations (strings_ru.txt, strings_uk.txt) are kept
+- The file list still does not auto-refresh when the current file is renamed or deleted externally (accepted behaviour, decided 2026-12-05); use Reload to refresh (see F-H02).
+- No UI indication is shown when an image falls back to the WIC decoder (accepted behaviour, decided 2026-12-05); WIC fallback still does no colour management (see S-M5).
+- Uninstalling removes EXE-mode user settings (JPEGView.ini) and the parameter library together with the install directory (intentional, decided 2026-12-05).
+- Hidden and system files are still listed in folder navigation (accepted behaviour, decided 2026-12-05); opening such a file directly is unaffected.
+- Forward history is still cleared after a batch rename or a save (accepted behaviour, decided 2026-12-05); the history is still kept when a file is deleted or the directory changes.
+- DirectoryWatcher: a directory path that does not fit in MAX_PATH is still truncated exactly as before, but the truncation is now a recorded decision (log only): the watcher logs the path via OutputDebugString and fails to arm for that directory, rather than silently watching the wrong path. The decision was made 2026-11-08 (code comment, `DirectoryWatcher.cpp:117-119`) and is formalised here 2026-12-05. The watcher stays non-recursive (current directory only, `FindFirstChangeNotification(..., FALSE, ...)`).
+
+Known issues:
+- JPEG 保存仍为有损重编码（解码→重编码，无无损直通，即使未做任何编辑）；采样可在 INI 配置 444/422/420（默认 420），质量默认 85（INI 可调）
 
 [1.3.46-20261123] 2026-11-23
 Bugs fixed:
