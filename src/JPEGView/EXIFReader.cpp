@@ -179,6 +179,29 @@ static uint16 ReadShortTag(uint8* ptr, bool bLittleEndian) {
 	}
 }
 
+// GPSAltitudeRef is BYTE (type 1) per EXIF, but some files store it as SHORT (type 3).
+// Accept both forms; fail closed otherwise. For BYTE the value is only inline while
+// count <= 4 (count >= 5 makes the value field an offset, whose first byte must not be
+// mistaken for the ref value). For SHORT, ReadShortTag is reused (its count >= 1 check
+// applies; its count >= 3 offset gap is a known residual shared with 4 other callers).
+static bool IsAltitudeRefNegative(uint8* ptr, bool bLittleEndian) {
+	if (ptr == NULL) {
+		return false;
+	}
+	uint16 nType = ReadUShort(ptr + 2, bLittleEndian);
+	if (nType == 1) {
+		uint32 nCount = ReadUInt(ptr + 4, bLittleEndian);
+		if (nCount < 1 || nCount > 4) {
+			return false;
+		}
+		return ptr[8] == 1;
+	}
+	if (nType == 3) {
+		return ReadShortTag(ptr, bLittleEndian) == 1;
+	}
+	return false;
+}
+
 static uint32 ReadShortOrLongTag(uint8* ptr, bool bLittleEndian) {
 	if (ptr != NULL) {
 		uint16 nType = ReadUShort(ptr + 2, bLittleEndian);
@@ -654,7 +677,7 @@ void CEXIFReader::ReadGPSData(uint8* pTIFFHeader, uint8* pTagGPSIFD, int nApp1Si
 	if (pTagAltitude != NULL) {
 		m_dAltitude = ReadDoubleTag(pTagAltitude, pTIFFHeader, pTIFFEnd, bLittleEndian);
 		uint8* pTagAltitudeRef = FindTag(pGPSIFD, pLastGPS, 0x5, bLittleEndian);
-		if (pTagAltitudeRef != NULL && ReadShortTag(pTagAltitudeRef, bLittleEndian) == 1) {
+		if (pTagAltitudeRef != NULL && IsAltitudeRefNegative(pTagAltitudeRef, bLittleEndian)) {
 			m_dAltitude *= -1;
 		}
 	}
