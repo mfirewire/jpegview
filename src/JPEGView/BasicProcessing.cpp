@@ -333,7 +333,9 @@ int16* CBasicProcessing::Create1Channel16bppGrayscaleImage(int nWidth, int nHeig
 		LUTs[512 + i] = (uint32)(0.114 * i * cdScaler + 0.5);
 	}
 
-	int16* pNewImage = new(std::nothrow) int16[nWidth * nHeight];
+	// F-L32: guard the allocation against int wrap-around / the byte cap.
+	if (!IsImageBufferSizeOk((size_t)nWidth * 2, (size_t)nHeight)) return NULL;
+	int16* pNewImage = new(std::nothrow) int16[(size_t)nWidth * nHeight];
 	if (pNewImage == NULL) return NULL;
 	int nPadSrc = Helpers::DoPadding(nWidth*nChannels, 4) - nWidth*nChannels;
 	int16* pTarget = pNewImage;
@@ -353,7 +355,9 @@ void* CBasicProcessing::Apply3ChannelLUT32bpp(int nWidth, int nHeight, const voi
 		return NULL;
 	}
 
-	uint32* pTarget = new(std::nothrow) uint32[nWidth * nHeight];
+	// F-L32: guard the allocation against int wrap-around / the byte cap.
+	if (!IsImageBufferSizeOk((size_t)nWidth * 4, (size_t)nHeight)) return NULL;
+	uint32* pTarget = new(std::nothrow) uint32[(size_t)nWidth * nHeight];
 	if (pTarget == NULL) return NULL;
 	const uint32* pSrc = (uint32*)pDIBPixels;
 	uint32* pTgt = pTarget;
@@ -375,7 +379,9 @@ void* CBasicProcessing::ApplySaturationAnd3ChannelLUT32bpp(int nWidth, int nHeig
 
 	const int cnScaler = 1 << 16;
 	const int cnMax = 255 * cnScaler;
-	uint32* pTarget = new(std::nothrow) uint32[nWidth * nHeight];
+	// F-L32: guard the allocation against int wrap-around / the byte cap.
+	if (!IsImageBufferSizeOk((size_t)nWidth * 4, (size_t)nHeight)) return NULL;
+	uint32* pTarget = new(std::nothrow) uint32[(size_t)nWidth * nHeight];
 	if (pTarget == NULL) return NULL;
 	const uint32* pSrc = (uint32*)pDIBPixels;
 	uint32* pTgt = pTarget;
@@ -531,7 +537,9 @@ void* CBasicProcessing::ApplyLDC32bpp(CSize fullTargetSize, CPoint fullTargetOff
 		return Apply3ChannelLUT32bpp(clippedTargetSize.cx, clippedTargetSize.cy, pDIBPixels, pLUT);
 	}
 
-	uint32* pTarget = new(std::nothrow) uint32[clippedTargetSize.cx * clippedTargetSize.cy];
+	// F-L32: guard the allocation against int wrap-around / the byte cap.
+	if (!IsImageBufferSizeOk((size_t)clippedTargetSize.cx * 4, (size_t)clippedTargetSize.cy)) return NULL;
+	uint32* pTarget = new(std::nothrow) uint32[(size_t)clippedTargetSize.cx * clippedTargetSize.cy];
 	if (pTarget == NULL) return NULL;
 	CProcessingThreadPool& threadPool = CProcessingThreadPool::This();
 	CRequestLDC request(pDIBPixels, clippedTargetSize, pTarget, fullTargetSize, fullTargetOffset,
@@ -617,7 +625,9 @@ static void RotateBlock32bpp(const uint32* pSrc, uint32* pTgt, int nWidth, int n
 
 // 180 degrees rotation
 static void* Rotate32bpp180(int nWidth, int nHeight, const void* pDIBPixels) {
-	uint32* pTarget = new(std::nothrow) uint32[nWidth * nHeight];
+	// F-L32: guard the allocation against int wrap-around / the byte cap.
+	if (!IsImageBufferSizeOk((size_t)nWidth * 4, (size_t)nHeight)) return NULL;
+	uint32* pTarget = new(std::nothrow) uint32[(size_t)nWidth * nHeight];
 	if (pTarget == NULL) return NULL;
 	const uint32* pSource = (uint32*)pDIBPixels;
 	for (uint32 i = 0; i < nHeight; i++) {
@@ -644,7 +654,9 @@ void* CBasicProcessing::Rotate32bpp(int nWidth, int nHeight, const void* pDIBPix
 		return Rotate32bpp180(nWidth, nHeight, pDIBPixels);
 	}
 
-	uint32* pTarget = new(std::nothrow) uint32[nHeight * nWidth];
+	// F-L32: guard the allocation against int wrap-around / the byte cap.
+	if (!IsImageBufferSizeOk((size_t)nHeight * 4, (size_t)nWidth)) return NULL;
+	uint32* pTarget = new(std::nothrow) uint32[(size_t)nHeight * nWidth];
 	if (pTarget == NULL) return NULL;
 	const uint32* pSource = (uint32*)pDIBPixels;
 
@@ -671,7 +683,9 @@ void* CBasicProcessing::Mirror32bpp(int nWidth, int nHeight, const void* pDIBPix
 }
 
 void* CBasicProcessing::MirrorH32bpp(int nWidth, int nHeight, const void* pDIBPixels) {
-	uint32* pTarget = new(std::nothrow) uint32[nWidth * nHeight];
+	// F-L32: guard the allocation against int wrap-around / the byte cap.
+	if (!IsImageBufferSizeOk((size_t)nWidth * 4, (size_t)nHeight)) return NULL;
+	uint32* pTarget = new(std::nothrow) uint32[(size_t)nWidth * nHeight];
 	if (pTarget == NULL) return NULL;
 	uint32* pTgt = pTarget;
 	for (int j = 0; j < nHeight; j++) {
@@ -685,7 +699,9 @@ void* CBasicProcessing::MirrorH32bpp(int nWidth, int nHeight, const void* pDIBPi
 }
 
 void* CBasicProcessing::MirrorV32bpp(int nWidth, int nHeight, const void* pDIBPixels) {
-	uint32* pTarget = new(std::nothrow) uint32[nWidth * nHeight];
+	// F-L32: guard the allocation against int wrap-around / the byte cap.
+	if (!IsImageBufferSizeOk((size_t)nWidth * 4, (size_t)nHeight)) return NULL;
+	uint32* pTarget = new(std::nothrow) uint32[(size_t)nWidth * nHeight];
 	if (pTarget == NULL) return NULL;
 	uint32* pTgt = pTarget;
 	for (int j = 0; j < nHeight; j++) {
@@ -729,7 +745,9 @@ void* CBasicProcessing::Convert8bppTo32bppDIB(int nWidth, int nHeight, const voi
 	}
 	int nPaddedWidthS = Helpers::DoPadding(nWidth, 4);
 	int nPadS = nPaddedWidthS - nWidth;
-	uint32* pNewDIB = new(std::nothrow) uint32[nWidth * nHeight];
+	// F-L32: guard the allocation against int wrap-around / the byte cap.
+	if (!IsImageBufferSizeOk((size_t)nWidth * 4, (size_t)nHeight)) return NULL;
+	uint32* pNewDIB = new(std::nothrow) uint32[(size_t)nWidth * nHeight];
 	if (pNewDIB == NULL) return NULL;
 	uint32* pTargetDIB = pNewDIB;
 	const uint8* pSourceDIB = (uint8*)pDIBPixels;
@@ -776,7 +794,9 @@ void* CBasicProcessing::Convert1To4Channels(int nWidth, int nHeight, const void*
 		return NULL;
 	}
 	int nPadSrc = Helpers::DoPadding(nWidth, 4) - nWidth;
-	uint32* pNewDIB = new(std::nothrow) uint32[nWidth * nHeight];
+	// F-L32: guard the allocation against int wrap-around / the byte cap.
+	if (!IsImageBufferSizeOk((size_t)nWidth * 4, (size_t)nHeight)) return NULL;
+	uint32* pNewDIB = new(std::nothrow) uint32[(size_t)nWidth * nHeight];
 	if (pNewDIB == NULL) return NULL;
 	uint32* pTarget = pNewDIB;
 	const uint8* pSource = (uint8*)pPixels;
@@ -791,7 +811,9 @@ void* CBasicProcessing::Convert1To4Channels(int nWidth, int nHeight, const void*
 }
 
 void* CBasicProcessing::Convert16bppGrayTo32bppDIB(int nWidth, int nHeight, const int16* pPixels) {
-	uint32* pNewDIB = new(std::nothrow) uint32[nWidth * nHeight];
+	// F-L32: guard the allocation against int wrap-around / the byte cap.
+	if (!IsImageBufferSizeOk((size_t)nWidth * 4, (size_t)nHeight)) return NULL;
+	uint32* pNewDIB = new(std::nothrow) uint32[(size_t)nWidth * nHeight];
 	if (pNewDIB == NULL) return NULL;
 	uint32* pTarget = pNewDIB;
 	const int16* pSource = pPixels;
@@ -810,7 +832,9 @@ void* CBasicProcessing::Convert3To4Channels(int nWidth, int nHeight, const void*
 		return NULL;
 	}
 	int nPadSrc = Helpers::DoPadding(nWidth*3, 4) - nWidth*3;
-	uint32* pNewDIB = new(std::nothrow) uint32[nWidth * nHeight];
+	// F-L32: guard the allocation against int wrap-around / the byte cap.
+	if (!IsImageBufferSizeOk((size_t)nWidth * 4, (size_t)nHeight)) return NULL;
+	uint32* pNewDIB = new(std::nothrow) uint32[(size_t)nWidth * nHeight];
 	if (pNewDIB == NULL) return NULL;
 	uint32* pTarget = pNewDIB;
 	const uint8* pSource = (uint8*)pIJLPixels;
@@ -828,7 +852,9 @@ void* CBasicProcessing::ConvertGdiplus32bppRGB(int nWidth, int nHeight, int nStr
 	if (pGdiplusPixels == NULL || nWidth*4 > abs(nStride)) {
 		return NULL;
 	}
-	uint32* pNewDIB = new(std::nothrow) uint32[nWidth * nHeight];
+	// F-L32: guard the allocation against int wrap-around / the byte cap.
+	if (!IsImageBufferSizeOk((size_t)nWidth * 4, (size_t)nHeight)) return NULL;
+	uint32* pNewDIB = new(std::nothrow) uint32[(size_t)nWidth * nHeight];
 	if (pNewDIB == NULL) return NULL;
 	uint32* pTgt = pNewDIB;
 	const uint8* pSrc = (const uint8*)pGdiplusPixels;
@@ -853,7 +879,9 @@ void* CBasicProcessing::CopyRect32bpp(void* pTarget, const void* pSource,  CSize
 	uint32* pSourceDIB = (uint32*)pSource;
 	uint32* pTargetDIB = (uint32*)pTarget;
 	if (pTargetDIB == NULL) {
-		pTargetDIB = new(std::nothrow) uint32[targetSize.cx * targetSize.cy];
+		// F-L32: guard the allocation against int wrap-around / the byte cap.
+		if (!IsImageBufferSizeOk((size_t)targetSize.cx * 4, (size_t)targetSize.cy)) return NULL;
+		pTargetDIB = new(std::nothrow) uint32[(size_t)targetSize.cx * targetSize.cy];
 		if (pTargetDIB == NULL) return NULL;
 		pTarget = pTargetDIB;
 	}
@@ -1623,7 +1651,9 @@ int16* CBasicProcessing::GaussFilter16bpp1Channel(CSize fullSize, CPoint offset,
 
 	// Gauss filter x-direction
 	CProcessingThreadPool& threadPool = CProcessingThreadPool::This();
-	int16* pIntermediate = new(std::nothrow) int16[rect.cx * rect.cy];
+	// F-L32: guard the allocation against int wrap-around / the byte cap.
+	if (!IsImageBufferSizeOk((size_t)rect.cx * 2, (size_t)rect.cy)) return NULL;
+	int16* pIntermediate = new(std::nothrow) int16[(size_t)rect.cx * rect.cy];
 	if (pIntermediate == NULL) return NULL;
 	CRequestGauss requestX(pPixels, fullSize, offset, rect, dRadius, pIntermediate);
 	if (!threadPool.Process(&requestX)) {
@@ -1632,7 +1662,12 @@ int16* CBasicProcessing::GaussFilter16bpp1Channel(CSize fullSize, CPoint offset,
 	}
 
 	// Gauss filter y-direction
-	int16* pTargetPixels = new(std::nothrow) int16[rect.cx * rect.cy];
+	// F-L32: guard the allocation against int wrap-around / the byte cap.
+	if (!IsImageBufferSizeOk((size_t)rect.cx * 2, (size_t)rect.cy)) {
+		delete[] pIntermediate;
+		return NULL;
+	}
+	int16* pTargetPixels = new(std::nothrow) int16[(size_t)rect.cx * rect.cy];
 	if (pTargetPixels == NULL) {
 		delete[] pIntermediate;
 		return NULL;
