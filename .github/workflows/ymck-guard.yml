@@ -97,6 +97,11 @@ jobs:
           g++ -std=c++17 -Wall -Wextra -O2 -I src/JPEGView tests/loader_jpeg_exif_test.cpp -o /tmp/loader_jpeg_exif_test
           /tmp/loader_jpeg_exif_test
 
+      - name: Batch-copy path helpers test (F-M05/F-M09)
+        run: |
+          g++ -std=c++17 -Wall -Wextra -O2 -I src/JPEGView tests/batchcopy_path_test.cpp -o /tmp/batchcopy_path_test
+          /tmp/batchcopy_path_test
+
       - name: PNM scale contract gate
         run: python3 tests/check_pnm_scale.py
 

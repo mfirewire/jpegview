@@ -496,7 +496,11 @@ void CParameterDB::BackupParamDB(HWND hWnd) {
 			LPTSTR lpMsgBuf = NULL;
 			::FormatMessage(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM, NULL, ::GetLastError(),
 				MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPTSTR) &lpMsgBuf, 0, NULL);
-			CString sMsg; sMsg.Format(CNLS::GetString(_T("Copying parameter DB to file '%s' failed. Reason: %s")), fileDlg.m_szFileName, lpMsgBuf);
+			// B9 (F-L12): FormatMessage leaves lpMsgBuf NULL on failure, and %s
+			// with NULL prints "(null)" and loses the cause, so name it instead.
+			CString sReason(CNLS::GetString(_T("unknown error")));
+			if (lpMsgBuf != NULL) sReason = lpMsgBuf;
+			CString sMsg; sMsg.Format(CNLS::GetString(_T("Copying parameter DB to file '%s' failed. Reason: %s")), fileDlg.m_szFileName, (LPCTSTR)sReason);
 			::MessageBox(hWnd, sMsg, _T("JPEGView"), MB_OK | MB_ICONERROR);
 			::LocalFree(lpMsgBuf);
 		}

@@ -211,7 +211,7 @@ bool CImageProcPanelCtl::RenameCurrentFile(LPCTSTR sNewFileTitle) {
 			MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPTSTR) &lpMsgBuf, 0, NULL);
 		sError += _T("\n");
 		sError += CNLS::GetString(_T("Reason:")); sError += _T(" ");
-		sError += lpMsgBuf;
+		if (lpMsgBuf != NULL) sError += lpMsgBuf;
 		LocalFree(lpMsgBuf);
 		::MessageBox(m_pMainDlg->GetHWND(), sError, CNLS::GetString(_T("Can't rename file")), MB_OK | MB_ICONSTOP);
 		return false;

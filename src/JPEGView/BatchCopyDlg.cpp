@@ -5,6 +5,7 @@
 #include "NLS.h"
 #include "HelpersGUI.h"
 #include "Helpers.h" // B4/D2: IsValidFileNameComponent
+#include "BatchCopyPath.h" // B9 (F-M05/F-M09): IsSameDirectory, DirectoryOf, TopmostMissingAncestor
 #include <vector>     // B4: the plan for the pre-check and the rollback
 
 ///////////////////////////////////////////////////////////////////////////////////
@@ -30,6 +31,9 @@ static void FileTimeToLocalSystemTime(const FILETIME & fileTime, SYSTEMTIME & sy
 	::SystemTimeToTzSpecificLocalTime(NULL, &systemTime, &systemTime);
 }
 
+// GetFileAttributes as an "exists" predicate for the BatchCopyPath helpers.
+static bool PathExists(LPCTSTR sPath) { return ::GetFileAttributes(sPath) != INVALID_FILE_ATTRIBUTES; }
+
 // Creates an absolute path from a relative path, relative to given directory
 static CString MakeAbsolutePath(LPCTSTR strFileName, LPCTSTR strDirectory) {
 	// P1-12: '/' is a valid Windows separator, but the checks below only
@@ -46,7 +50,14 @@ static CString MakeAbsolutePath(LPCTSTR strFileName, LPCTSTR strDirectory) {
 	CString strRelDirectory(strFullName, nIndexFileTitle);
 	LPTSTR notUsed;
 	TCHAR buffFullPathName[MAX_PATH];
-	::GetFullPathName(strRelDirectory, MAX_PATH, buffFullPathName, &notUsed);
+	// B9 (F-L11): a failed or truncated GetFullPathName used to be used
+	// unchecked, so an over-long target silently became a truncated path
+	// and the pre-check below saw the truncated name. Hand back the joined
+	// path as-is instead: the pre-check reports it as "target path too long".
+	DWORD nFullLen = ::GetFullPathName(strRelDirectory, MAX_PATH, buffFullPathName, &notUsed);
+	if (nFullLen == 0 || nFullLen >= MAX_PATH) {
+		return strFullName;
+	}
 	return CString(buffFullPathName) + _T('\\') + ((LPCTSTR)strFullName + nIndexFileTitle + 1);
 }
 
@@ -253,7 +264,13 @@ LRESULT CBatchCopyDlg::OnRename(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/
 	int nConflicts = 0;
 	for (size_t i = 0; i < ops.size(); i++) {
 		LPCTSTR sReason = NULL;
-		if (!Helpers::IsValidFileNameComponent(ops[i].sComponent)) {
+		// B9 (F-L11): MakeAbsolutePath hands back the un-canonicalised joined
+		// path when GetFullPathName fails, so an over-long target reaches the
+		// pre-check instead of being silently truncated first.
+		if (ops[i].sTo.GetLength() >= MAX_PATH) {
+			sReason = _T("target path too long");
+		}
+		if (sReason == NULL && !Helpers::IsValidFileNameComponent(ops[i].sComponent)) {
 			sReason = _T("invalid file name");
 		}
 		for (size_t j = 0; j < i && sReason == NULL; j++) {
@@ -290,6 +307,46 @@ LRESULT CBatchCopyDlg::OnRename(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/
 		return 0;
 	}
 
+	// B9 (F-M09): confirm the whole batch before touching the disk. The
+	// counts are computed live from ops (never hard-coded text): renames,
+	// copies, the folder chains phase 2 will create (same helper phase 2
+	// uses, so the number cannot drift from what is actually created),
+	// and the first 3 examples in the conflict list's format. No (IDNO)
+	// leaves the disk and the result label untouched, like the pre-check
+	// conflict's return 0; Yes enters phase 2 exactly as before.
+	int nFilesToRename = 0;
+	int nFilesToCopy = 0;
+	CString sConfirmExamples;
+	std::vector<std::basic_string<TCHAR>> targetDirs;
+	for (size_t i = 0; i < ops.size(); i++) {
+		if (ops[i].bCopy) {
+			nFilesToCopy++;
+			targetDirs.push_back(Helpers::DirectoryOf((LPCTSTR)ops[i].sTo));
+		} else {
+			nFilesToRename++;
+		}
+		if (i < 3) {
+			sConfirmExamples += _T("  ") + ops[i].sTitle + _T(" -> ") + ops[i].sComponent + _T("\n");
+		}
+	}
+	int nDirsToCreate = (int)Helpers::CountMissingTopmostDirs(targetDirs, PathExists);
+	CString sConfirm;
+	sConfirm.Format(CNLS::GetString(_T("%d file(s) will be renamed, %d file(s) will be copied, %d folder(s) will be created.")),
+		nFilesToRename, nFilesToCopy, nDirsToCreate);
+	sConfirm += _T("\n\n");
+	sConfirm += sConfirmExamples;
+	if (ops.size() > 3) {
+		CString sMore;
+		sMore.Format(_T("... (%d)"), (int)ops.size());
+		sConfirm += sMore;
+		sConfirm += _T("\n");
+	}
+	sConfirm += _T("\n");
+	sConfirm += CNLS::GetString(_T("This cannot be undone. If an operation fails, the batch is rolled back, but files that were renamed or copied successfully will stay renamed or copied."));
+	if (IDNO == ::MessageBox(m_hWnd, sConfirm, CNLS::GetString(_T("Confirm rename/copy")), MB_YESNO | MB_ICONQUESTION)) {
+		return 0;
+	}
+
 	// B4: phase 2, execute. Everything applied is remembered so an abort can
 	// undo it, instead of leaving the first half of the batch renamed.
 	HCURSOR hOldCursor = ::SetCursor(::LoadCursor(NULL, IDC_WAIT));
@@ -298,11 +355,18 @@ LRESULT CBatchCopyDlg::OnRename(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/
 	int nFilesRenamed = 0;
 	int nDirsCreated = 0;
 	bool bAborted = false;
+	// B9 (F-M05): set when any op targets a directory other than the current
+	// one; the list is reloaded below so no stale out-of-directory entry stays.
+	bool bAnyTargetOutsideCurrentDir = false;
 	size_t nOpIndex = 0;
 	nIndex = 0;
 	for (std::list<CFileDesc>::iterator iter = fileList.begin( ); iter != fileList.end( ); iter++ ) {
 		if (m_lvFiles.GetCheckState(nIndex) && iter->GetTitle() != NULL) {
 			CBatchOp op = ops[nOpIndex++];
+			std::basic_string<TCHAR> strTargetDir = Helpers::DirectoryOf((LPCTSTR)op.sTo);
+			if (!Helpers::IsSameDirectory(strTargetDir.c_str(), sDirectory)) {
+				bAnyTargetOutsideCurrentDir = true;
+			}
 			m_lblResult.SetWindowText(iter->GetTitle());
 			m_lblResult.UpdateWindow();
 
@@ -315,15 +379,10 @@ LRESULT CBatchCopyDlg::OnRename(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/
 					if (::GetFileAttributes(strNewPath) == INVALID_FILE_ATTRIBUTES) {
 						// P1-13: remember the outermost missing ancestor, not only the
 						// immediate parent. SHCreateDirectoryEx creates the whole chain,
-						// and the rollback has to remove all of it.
-						CString strTopmost = strNewPath;
-						for (;;) {
-							int nSlashPos = strTopmost.ReverseFind(_T('\\'));
-							if (nSlashPos <= 0) break;
-							CString strParent = strTopmost.Left(nSlashPos);
-							if (::GetFileAttributes(strParent) != INVALID_FILE_ATTRIBUTES) break;
-							strTopmost = strParent;
-						}
+						// and the rollback has to remove all of it. The walk lives in
+						// BatchCopyPath.h and is shared with the F-M09 dialog's folder
+						// count, so the two can never drift apart.
+						CString strTopmost(Helpers::TopmostMissingAncestor((LPCTSTR)strNewPath, PathExists).c_str());
 						int nErrorCode = ::SHCreateDirectoryEx(NULL, strNewPath, NULL);
 						bSuccess = (nErrorCode == ERROR_SUCCESS);
 						if (bSuccess) {
@@ -441,6 +500,14 @@ LRESULT CBatchCopyDlg::OnRename(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/
 	if (nFilesCopied > 0) {
 		m_fileList.Reload();
 	}
+	// B9 (F-M05): defence against a target outside the current directory
+	// (e.g. MakeAbsolutePath or the classification drifting again): a rename
+	// that moved a file out would leave a stale out-of-directory entry in
+	// the list, so reload it. A moved-away current file goes through the
+	// F-H02 missing state, as Reload() already does for a missing file.
+	if (bAnyTargetOutsideCurrentDir) {
+		m_fileList.Reload();
+	}
 	m_lvFiles.DeleteAllItems();
 	m_nNumFiles = CreateItemList();
 
@@ -528,9 +595,18 @@ bool CBatchCopyDlg::IsCopyNeeded(LPCTSTR strName, LPCTSTR strDirectory) {
 	}
 	LPTSTR notUsed;
 	TCHAR buffFullPathName[MAX_PATH];
-	::GetFullPathName(strDirectory, MAX_PATH, buffFullPathName, &notUsed);
-	int nPathLen = (int)(_tcsrchr(strNewName, _T('\\')) - strNewName);
-	return _tcsnicmp(strNewName, buffFullPathName, nPathLen) != 0;
+	// B9 (F-L11): an unobtainable canonical path fails open towards copy,
+	// so a cross-directory copy is never misjudged as a same-directory rename.
+	DWORD nFullLen = ::GetFullPathName(strDirectory, MAX_PATH, buffFullPathName, &notUsed);
+	if (nFullLen == 0 || nFullLen >= MAX_PATH) {
+		return true;
+	}
+	// B9 (F-M05): the old prefix compare judged an ancestor directory as
+	// the same directory, because the ancestor path is a prefix of the
+	// current directory (C:\A is a prefix of C:\A\B). Compare the whole
+	// directory strings instead: equal means rename, anything else is a copy.
+	std::basic_string<TCHAR> strTargetDir = Helpers::DirectoryOf((LPCTSTR)strNewName);
+	return !Helpers::IsSameDirectory(strTargetDir.c_str(), buffFullPathName);
 }
 
 CString CBatchCopyDlg::ReplacePlaceholders(LPCTSTR strPattern, int nIndex, const CFileDesc & fileDesc, bool bReplaceMyPictures) {
@@ -561,8 +637,11 @@ CString CBatchCopyDlg::ReplacePlaceholders(LPCTSTR strPattern, int nIndex, const
 		CString sTitle(fileDesc.GetTitle(), (int)((pStartExt == NULL) ? _tcslen(fileDesc.GetTitle()) : pStartExt - fileDesc.GetTitle()));
 		strNewName.Replace(_T("%F"), sTitle);
 	}
-	if (strNewName.Find(_T("%e")) != -1 && pStartExt != NULL) {
-		CString sExtension(pStartExt + 1);
+	// B9 (F-L11): %e with no extension substitutes the empty string instead
+	// of leaving a literal %e in the new name; a trailing-dot file gets the
+	// same empty string, since its extension after the dot is already empty.
+	if (strNewName.Find(_T("%e")) != -1) {
+		CString sExtension((pStartExt == NULL) ? _T("") : pStartExt + 1);
 		strNewName.Replace(_T("%e"), sExtension);
 	}
 	SYSTEMTIME systemTime{ 0 };

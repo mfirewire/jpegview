@@ -530,6 +530,7 @@
     <ClInclude Include="ZoomNavigatorCtl.h" />
     <ClInclude Include="AboutDlg.h" />
     <ClInclude Include="BatchCopyDlg.h" />
+    <ClInclude Include="BatchCopyPath.h" />
     <ClInclude Include="CropCtl.h" />
     <ClInclude Include="CropSizeDlg.h" />
     <ClInclude Include="FileOpenDialog.h" />
