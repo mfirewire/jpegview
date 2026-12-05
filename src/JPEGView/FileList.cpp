@@ -2,6 +2,7 @@
 #include "FileList.h"
 #include "SettingsProvider.h"
 #include "Helpers.h"
+#include "NLS.h"
 #include "DirectoryWatcher.h"
 #include "Shlwapi.h"
 #include <stdlib.h>
@@ -669,6 +670,18 @@ bool CFileList::DriveHasRecycleBin(LPCTSTR filePath) {
 
 bool CFileList::DeleteFile(LPCTSTR fileNameWithPath) const {
 	if (fileNameWithPath != NULL) {
+		// F-L16: a read-only file must not be silently moved to the Recycle
+		// Bin: SHFileOperation below never checks the attribute and shows no
+		// read-only prompt (device-verified). Same pattern as the rename
+		// pre-check in CImageProcPanelCtl::RenameCurrentFile (O-06):
+		// INVALID_FILE_ATTRIBUTES (0xFFFFFFFF) has every bit set, so check it
+		// first; a missing file falls through to SHFileOperation, which fails
+		// with a real error.
+		DWORD nAttributes = ::GetFileAttributes(fileNameWithPath);
+		if (nAttributes != INVALID_FILE_ATTRIBUTES && (nAttributes & FILE_ATTRIBUTE_READONLY)) {
+			::MessageBox(NULL, CNLS::GetString(_T("The file is read-only!")), CNLS::GetString(_T("Can't delete file")), MB_OK | MB_ICONSTOP);
+			return false;
+		}
 		// append a double null character (SHFileOperation wants a double-null-terminated
 		// list). Use a dynamically sized buffer instead of a fixed MAX_PATH stack array so a
 		// path longer than MAX_PATH cannot overflow the stack.
