@@ -337,7 +337,10 @@ int16* CBasicProcessing::Create1Channel16bppGrayscaleImage(int nWidth, int nHeig
 	if (!IsImageBufferSizeOk((size_t)nWidth * 2, (size_t)nHeight)) return NULL;
 	int16* pNewImage = new(std::nothrow) int16[(size_t)nWidth * nHeight];
 	if (pNewImage == NULL) return NULL;
-	int nPadSrc = Helpers::DoPadding(nWidth*nChannels, 4) - nWidth*nChannels;
+	size_t rowBytes = (size_t)nWidth * (size_t)nChannels;
+	if (rowBytes > (size_t)INT_MAX) return NULL;
+	size_t padded = (rowBytes + 3) & ~(size_t)3;
+	int nPadSrc = (int)(padded - rowBytes);   // 0..3
 	int16* pTarget = pNewImage;
 	const uint8* pSource = (uint8*)pDIBPixels;
 	for (int j = 0; j < nHeight; j++) {
@@ -831,7 +834,10 @@ void* CBasicProcessing::Convert3To4Channels(int nWidth, int nHeight, const void*
 	if (pIJLPixels == NULL) {
 		return NULL;
 	}
-	int nPadSrc = Helpers::DoPadding(nWidth*3, 4) - nWidth*3;
+	size_t rowBytes = (size_t)nWidth * 3;
+	if (rowBytes > (size_t)INT_MAX) return NULL;
+	size_t padded = (rowBytes + 3) & ~(size_t)3;
+	int nPadSrc = (int)(padded - rowBytes);   // 0..3
 	// F-L32: guard the allocation against int wrap-around / the byte cap.
 	if (!IsImageBufferSizeOk((size_t)nWidth * 4, (size_t)nHeight)) return NULL;
 	uint32* pNewDIB = new(std::nothrow) uint32[(size_t)nWidth * nHeight];
@@ -849,9 +855,9 @@ void* CBasicProcessing::Convert3To4Channels(int nWidth, int nHeight, const void*
 }
 
 void* CBasicProcessing::ConvertGdiplus32bppRGB(int nWidth, int nHeight, int nStride, const void* pGdiplusPixels) {
-	if (pGdiplusPixels == NULL || nWidth*4 > abs(nStride)) {
-		return NULL;
-	}
+	if (pGdiplusPixels == NULL || nStride == INT_MIN) return NULL;  // never call abs on INT_MIN (abs(INT_MIN) is UB)
+	if ((size_t)nWidth * 4 > (size_t)INT_MAX) return NULL;           // also rejects negative nWidth (huge after cast to size_t)
+	if ((size_t)nWidth * 4 > (size_t)abs(nStride)) return NULL;      // original line, size_t form
 	// F-L32: guard the allocation against int wrap-around / the byte cap.
 	if (!IsImageBufferSizeOk((size_t)nWidth * 4, (size_t)nHeight)) return NULL;
 	uint32* pNewDIB = new(std::nothrow) uint32[(size_t)nWidth * nHeight];
