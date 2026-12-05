@@ -21,8 +21,8 @@ static CString ParseCommandLineForIniName(LPCTSTR sCommandLine) {
 	// F-L66: match "/ini" as a token, not a substring: an image path
 	// such as D:/initial/photo.jpg contains "/ini" but is not the
 	// switch. A hit only counts when the char before it is a space
-	// (or the start of the string) and the char after it is '=',
-	// a space, or the end of the string; otherwise keep searching.
+	// or a tab (or the start of the string) and the char after it is '=',
+	// a space or a tab, or the end of the string; otherwise keep searching.
 	LPCTSTR iniFile = NULL;
 	LPCTSTR pSearch = sCommandLine;
 	while (true) {
@@ -30,9 +30,9 @@ static CString ParseCommandLineForIniName(LPCTSTR sCommandLine) {
 		if (pHit == NULL) {
 			return CString();
 		}
-		bool bBeforeOk = (pHit == sCommandLine) || (pHit[-1] == _T(' '));
+		bool bBeforeOk = (pHit == sCommandLine) || (pHit[-1] == _T(' ')) || (pHit[-1] == _T('\t'));
 		TCHAR cAfter = pHit[_tcslen(_T("/ini"))];
-		bool bAfterOk = (cAfter == 0) || (cAfter == _T('=')) || (cAfter == _T(' '));
+		bool bAfterOk = (cAfter == 0) || (cAfter == _T('=')) || (cAfter == _T(' ')) || (cAfter == _T('\t'));
 		if (bBeforeOk && bAfterOk) {
 			iniFile = pHit;
 			break;
@@ -40,19 +40,19 @@ static CString ParseCommandLineForIniName(LPCTSTR sCommandLine) {
 		pSearch = pHit + 1;
 	}
 	iniFile = iniFile + _tcslen(_T("/ini"));
-	// F-L66: skip all separators ('=' and spaces) instead of a fixed
+	// F-L66: skip all separators ('=', spaces and tabs) instead of a fixed
 	// +1: "/iniMy.ini" keeps its first letter and "/ini= custom.ini"
 	// does not yield an empty name. A leading quote is skipped and
-	// the name ends at the next space, the end of the string, or a
+	// the name ends at the next space or tab, the end of the string, or a
 	// closing quote.
-	while (*iniFile == _T('=') || *iniFile == _T(' ')) {
+	while (*iniFile == _T('=') || *iniFile == _T(' ') || *iniFile == _T('\t')) {
 		iniFile++;
 	}
 	if (*iniFile == _T('"')) {
 		iniFile++;
 	}
 	LPCTSTR posEnd = iniFile;
-	while (*posEnd != 0 && *posEnd != _T(' ') && *posEnd != _T('"')) {
+	while (*posEnd != 0 && *posEnd != _T(' ') && *posEnd != _T('\t') && *posEnd != _T('"')) {
 		posEnd++;
 	}
 	return CString(iniFile, (int)(posEnd - iniFile));
@@ -187,7 +187,7 @@ CSettingsProvider::CSettingsProvider(void) {
 			// resurrect stale settings if the EXE INI is flipped back to
 			// false. Rename, not delete: the file stays findable by the
 			// user, and the provider only recognises JPEGView.ini.
-			if (!::MoveFile(sAppDataIni, sAppDataIni + _T(".migrated"))) {
+			if (!::MoveFileEx(sAppDataIni, sAppDataIni + _T(".migrated"), MOVEFILE_REPLACE_EXISTING)) {
 				OutputDebugString(CString(_T("JPEGView: failed to rename migrated AppData INI to .migrated: ")) + sAppDataIni + _T("\n"));
 			}
 		}
@@ -204,7 +204,7 @@ CSettingsProvider::CSettingsProvider(void) {
 			OutputDebugString(CString(_T("JPEGView: migrated user KeyMap from AppData: ")) + sAppDataKeyMap + _T("\n"));
 			// F-M31(b): same orphan handling as the INI above (Q11):
 			// rename the AppData original so it cannot resurrect.
-			if (!::MoveFile(sAppDataKeyMap, sAppDataKeyMap + _T(".migrated"))) {
+			if (!::MoveFileEx(sAppDataKeyMap, sAppDataKeyMap + _T(".migrated"), MOVEFILE_REPLACE_EXISTING)) {
 				OutputDebugString(CString(_T("JPEGView: failed to rename migrated AppData KeyMap to .migrated: ")) + sAppDataKeyMap + _T("\n"));
 			}
 		}
@@ -633,8 +633,20 @@ void CSettingsProvider::ReadWriteableINISettings() {
 	else if (sSorting.CompareNoCase(_T("FileSize")) == 0) {
 		m_eSorting = Helpers::FS_FileSize;
 	}
-	else {
+	else if (sSorting.CompareNoCase(_T("LastModTime")) == 0 || sSorting.CompareNoCase(_T("LastModDate")) == 0) {
+		// F-L51: accept both spellings of the modification-time sort.
+		// SaveSettings writes "LastModDate", so old INI files contain
+		// that spelling; "LastModTime" is the matching alternative.
 		m_eSorting = Helpers::FS_LastModTime;
+	}
+	else {
+		// F-L51: an unrecognised value falls back to the documented
+		// default ("FileName") instead of silently sorting by
+		// modification time; the illegal value is logged.
+		CString sLog;
+		sLog.Format(_T("JPEGView: ignoring illegal FileDisplayOrder value \"%s\"; using \"FileName\"\n"), (LPCTSTR)sSorting);
+		::OutputDebugString(sLog);
+		m_eSorting = Helpers::FS_FileName;
 	}
 	m_bIsSortedAscending = GetBool(_T("FileSortAscending"), true);
 	m_eAutoZoomMode = GetAutoZoomMode(_T("AutoZoomMode"), Helpers::ZM_FitToScreenNoZoom);
