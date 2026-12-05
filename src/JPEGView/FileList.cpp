@@ -39,14 +39,22 @@ static void AddToFileList(std::list<CFileDesc> & fileList, CFindFile & fileFind,
 }
 
 // F-M10: a directory is traversable only if it is a real directory
-// (not . / ..) without the hidden, system or reparse-point attributes
-// (junction/symlink). The attributes come from ::GetFileAttributes on the
+// (not . / ..) without the hidden or system attributes. A reparse point
+// is traversable only when it is a genuine volume mount point (P3-5);
+// junctions and symlinks are still blocked. The discriminator is
+// ::GetVolumeNameForVolumeMountPoint, not the reparse tag: junctions and
+// mount points share IO_REPARSE_TAG_MOUNT_POINT, so the tag cannot tell
+// them apart. The attributes come from ::GetFileAttributes on the
 // full path (one stat per directory): CFindFile is WTL's atlfile.h wrapper
 // and its attribute helpers were not relied on, so the check does not
 // depend on the WTL version (no atlfile.h is available in this repo to
 // verify against). A failed GetFileAttributes (e.g. the directory vanished
 // between FindFirstFile and this call) fails open: the directory is still
 // listed and the later TryCreateFileList simply finds no images in it.
+// Residual: a cross-volume mount loop (volume A mounts volume B, volume B
+// mounts volume A) is possible in principle and is not intercepted by the
+// visited set or the chain checks in TryCreateFileList, which both compare
+// spellings; traversal is bounded by MAX_PATH.
 static bool IsTraversableDirectory(CFindFile& fileFind) {
 	if (!fileFind.IsDirectory() || fileFind.IsDots()) {
 		return false;
@@ -55,7 +63,18 @@ static bool IsTraversableDirectory(CFindFile& fileFind) {
 	if (dwAttrs == INVALID_FILE_ATTRIBUTES) {
 		return true;
 	}
-	return (dwAttrs & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_REPARSE_POINT)) == 0;
+	if (dwAttrs & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) {
+		return false;
+	}
+	if (dwAttrs & FILE_ATTRIBUTE_REPARSE_POINT) {
+		// P3-5: only a genuine volume mount point is traversable.
+		// GetVolumeNameForVolumeMountPoint succeeds only for real volume
+		// mount points and fails for junctions and symlinks; the path
+		// must end in a backslash. A failure fails closed (blocked).
+		TCHAR szVolumeName[MAX_PATH];
+		return ::GetVolumeNameForVolumeMountPoint(fileFind.GetFilePath() + _T("\\"), szVolumeName, MAX_PATH) != 0;
+	}
+	return true;
 }
 
 // F-M10: normalize a directory path into a visited-set key: resolve '.'
