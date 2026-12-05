@@ -2197,7 +2197,7 @@ enum TiffGateRejectReason {
 	GateReject_DimUnpaired,         // width declared without height or vice versa
 	GateReject_DimZero,             // declared width or height == 0
 	GateReject_DimTooBig,           // declared width or height > 65535
-	GateReject_CheckDimInvalid,     // CheckIFD: largest IFD dimensions invalid
+	GateReject_CheckDimInvalid,     // CheckIFD: IFD dimensions invalid
 	GateReject_CheckSamplesTooMany, // CheckIFD: samples > 8
 	GateReject_CheckBitsTooMany,    // CheckIFD: bits > 64
 	GateReject_CheckBitsMissing,    // CheckIFD uncompressed: BitsPerSample missing
@@ -2781,22 +2781,24 @@ public:
 		return true;
 	}
 
-	// Largest-IFD verdict: the tree is collected first, then only the
-	// largest IFD that declares dimensions gets the full CheckIFD verdict.
-	// A thumbnail/preview IFD must not veto the full image: the Ricoh GR2
-	// DNG's 160x120 thumbnail IFD has a BitsPerSample offset pointing at
+	// F-M14 verdict: the tree is collected first, then every IFD that
+	// carries image data gets the full CheckIFD verdict, not just the
+	// largest one: an IFD qualifies when it declares non-zero dimensions
+	// and carries strip or tile offsets (HasImageData, fallback predicate,
+	// Q7). A thumbnail/preview IFD must not veto the full image: the Ricoh
+	// GR2 DNG's 160x120 thumbnail IFD has a BitsPerSample offset pointing at
 	// "Canon " text, so its bits read as 28271, while the 3656x2744 full
-	// IFD is perfectly plausible and LibRaw decodes it. Dimension bounds
-	// and dimension pairing are checked for every IFD, except that an IFD
-	// with explicit preview/thumbnail evidence (NewSubfileType bit 0 or
-	// JPEG compression) and bad dimensions is skipped instead of vetoing
-	// the file (converged Fix 1); without that evidence a malformed
-	// dimension hidden in any SubIFD still fails closed. Only
-	// the per-channel/strip detail verdict is limited to the largest IFD,
-	// whose declarations govern the full decode. An IFD declaring neither
-	// dimension is a pointer block (NEF JpgFromRaw, NRW IFD0) and skips
-	// the verdict, as before, but its SubIFDs are still walked. Depth
-	// <= 2, as before.
+	// IFD is perfectly plausible and LibRaw decodes it. Thumbnail-flagged
+	// IFDs (NewSubfileType bit 0) are therefore excluded from the full
+	// verdict, as are IFDs with no strip/tile offsets (pure metadata).
+	// Dimension bounds and dimension pairing are checked for every IFD,
+	// except that an IFD with explicit preview/thumbnail evidence
+	// (NewSubfileType bit 0 or JPEG compression) and bad dimensions is
+	// skipped instead of vetoing the file (converged Fix 1); without that
+	// evidence a malformed dimension hidden in any SubIFD still fails
+	// closed. An IFD declaring neither dimension is a pointer block (NEF
+	// JpgFromRaw, NRW IFD0) and skips the verdict, as before, but its
+	// SubIFDs are still walked. Depth <= 2, as before.
 	// F-H05: total-node cap + visited-offset set. Without them a tiny
 	// crafted TIFF can force ~1,049,601 nodes (1024 SubIFDs each pointing
 	// at an IFD with 1024 more). A shared offset is walked once; exceeding
@@ -2888,6 +2890,26 @@ public:
 		return TiffGateCollect_Ok;
 	}
 
+	// F-M14 (fallback predicate, Q7): whether an IFD "has image data"
+	// and should get the full CheckIFD. An IFD qualifies when it
+	// declares non-zero dimensions and carries strip or tile offsets.
+	// Thumbnail-flagged IFDs (NewSubfileType bit 0) are excluded: their
+	// tags are often nominal values (Tomatio bits 2048; Ricoh GR2 bits
+	// 28271), and today they are never fully checked, so checking them
+	// would newly reject files that open today. A zero dimension
+	// carries no image data either; CheckIFD would reject it, so it is
+	// excluded here rather than newly rejecting the file.
+	static bool HasImageData(const TiffGateIFD& info) {
+		if ((info.newSubfileType & 1) != 0) {
+			return false;
+		}
+		if (!info.widthPresent || !info.heightPresent || info.width == 0 || info.height == 0) {
+			return false;
+		}
+		return (info.stripOff.present && info.stripOff.count > 0) ||
+			(info.tileOff.present && info.tileOff.count > 0);
+	}
+
 	bool CheckIFDTree(unsigned long long ifdOff, int depth) const {
 		std::vector<TiffGateIFD> all;
 		std::vector<unsigned long long> visited;
@@ -2966,7 +2988,17 @@ public:
 			}
 			return true; // no IFD declares dimensions: pointer blocks only
 		}
-		return CheckIFD(*largest);
+		// F-M14: the largest IFD is no longer the only one fully
+		// checked. Run CheckIFD on every IFD that carries image data
+		// (fallback predicate, Q7); the first failure rejects the
+		// file, and CheckIFD has already recorded the reason (with
+		// the failing IFD's offset) via SetRejection.
+		for (size_t i = 0; i < all.size(); ++i) {
+			if (HasImageData(all[i]) && !CheckIFD(all[i])) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 private:
