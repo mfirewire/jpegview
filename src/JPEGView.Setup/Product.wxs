@@ -414,8 +414,110 @@
 						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)" Name="ApplicationIcon" Value="[APPLICATIONFOLDER]JPEGView.exe,0" Type="string" />
 						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)" Name="ApplicationName" Value="!(loc.ApplicationName)" Type="string" />
 						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\DefaultIcon" Value="[APPLICATIONFOLDER]JPEGView.exe,1" Type="string" />
+						<!-- F-L60: keep in sync with SupportedTypes below (47 built-in + 25 RAW + 5 WIC = 77) -->
 						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".jpg" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".jpeg" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".jpe" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".jfif" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".jps" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".jfi" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".jif" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".mpo" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".bmp" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".png" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".apng" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".tif" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".tiff" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".gif" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".webp" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".jxl" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".avif" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".avifs" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".avis" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".heif" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".heic" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".hif" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".tga" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".icb" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".vda" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".vst" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".qoi" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".psd" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".psb" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".ppm" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".pgm" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".pnm" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".ico" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".cur" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".wmf" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".emf" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".hdr" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".rgbe" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".pbm" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".pam" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".jp2" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".j2k" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".j2c" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".jpx" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".jpf" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".exr" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".svg" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".pef" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".dng" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".crw" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".nef" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".cr2" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".mrw" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".rw2" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".orf" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".x3f" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".arw" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".kdc" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".nrw" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".dcr" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".sr2" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".raf" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".kc2" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".erf" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".3fr" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".raw" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".mef" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".mos" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".mdc" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".cr3" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".srw" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".srf" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".wdp" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".mdp" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".hdp" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".jxr" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\FileAssociations" Name=".dds" Value="JPEGView.Document" Type="string" />
 						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\MIMEAssociations" Name="application/jpg" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\MIMEAssociations" Name="image/jpeg" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\MIMEAssociations" Name="image/png" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\MIMEAssociations" Name="image/gif" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\MIMEAssociations" Name="image/tiff" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\MIMEAssociations" Name="image/bmp" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\MIMEAssociations" Name="image/webp" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\MIMEAssociations" Name="image/avif" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\MIMEAssociations" Name="image/heif" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\MIMEAssociations" Name="image/heic" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\MIMEAssociations" Name="image/apng" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\MIMEAssociations" Name="image/svg+xml" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\MIMEAssociations" Name="image/x-icon" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\MIMEAssociations" Name="image/jxl" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\MIMEAssociations" Name="image/jp2" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\MIMEAssociations" Name="image/jpx" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\MIMEAssociations" Name="image/vnd.adobe.photoshop" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\MIMEAssociations" Name="image/x-targa" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\MIMEAssociations" Name="image/x-portable-pixmap" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\MIMEAssociations" Name="image/x-portable-graymap" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\MIMEAssociations" Name="image/x-portable-bitmap" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\MIMEAssociations" Name="image/x-portable-anymap" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\MIMEAssociations" Name="image/vnd.radiance" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\MIMEAssociations" Name="image/x-exr" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\MIMEAssociations" Name="image/x-emf" Value="JPEGView.Document" Type="string" />
+						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\MIMEAssociations" Name="image/x-wmf" Value="JPEGView.Document" Type="string" />
 						<RegistryValue Root="HKLM" Key="$(var.HKLMCapabilities)\shell\Open\command" Value="&quot;[APPLICATIONFOLDER]JPEGView.exe&quot; &quot;%1&quot;" Type="string" />
 						<RegistryValue Root="HKLM" Key="SOFTWARE\RegisteredApplications" Name="JPEGView" Value="$(var.HKLMCapabilities)" Type="string" />
 
@@ -427,6 +529,7 @@
 						<!-- Extend to the "open with" list + Win7 jump menu pinning -->
 						<!-- (The supported filetypes of JPEGView are listed in FileList.cpp: csFileEndingsInternal and csFileEndingsRAW-->
 						<RegistryValue Root="HKLM" Key="SOFTWARE\Classes\Applications\JPEGView.exe\shell\open" Name="FriendlyAppName" Value="!(loc.ApplicationName)" Type="string" />
+						<RegistryValue Root="HKLM" Key="SOFTWARE\Classes\Applications\JPEGView.exe\shell\open\command" Value="&quot;[APPLICATIONFOLDER]JPEGView.exe&quot; &quot;%1&quot;" Type="string" />
 						<!-- csFileEndingsInternal -->
 						<RegistryValue Root="HKLM" Key="SOFTWARE\Classes\Applications\JPEGView.exe\SupportedTypes" Name=".jpg" Value="" Type="string" />
 						<RegistryValue Root="HKLM" Key="SOFTWARE\Classes\Applications\JPEGView.exe\SupportedTypes" Name=".jpeg" Value="" Type="string" />
@@ -513,7 +616,29 @@
 						<ProgId Id="JPEGView.Document" Description="!(loc.DescREG)" Icon="Icon.exe" Advertise="yes">
 							<Extension Id="jpg">
 								<Verb Id="open" Command="!(loc.ExplorerMenuOpenREG)" Argument="&quot;%1&quot;" />
-								<MIME Advertise="yes" ContentType="application/jpg" Default="yes" />
+								<MIME Advertise="yes" ContentType="image/jpeg" Default="yes" />
+								<MIME Advertise="yes" ContentType="application/jpg" />
+							</Extension>
+							<Extension Id="jpeg">
+								<Verb Id="open" Command="!(loc.ExplorerMenuOpenREG)" Argument="&quot;%1&quot;" />
+							</Extension>
+							<Extension Id="jpe">
+								<Verb Id="open" Command="!(loc.ExplorerMenuOpenREG)" Argument="&quot;%1&quot;" />
+							</Extension>
+							<Extension Id="jfif">
+								<Verb Id="open" Command="!(loc.ExplorerMenuOpenREG)" Argument="&quot;%1&quot;" />
+							</Extension>
+							<Extension Id="jps">
+								<Verb Id="open" Command="!(loc.ExplorerMenuOpenREG)" Argument="&quot;%1&quot;" />
+							</Extension>
+							<Extension Id="jfi">
+								<Verb Id="open" Command="!(loc.ExplorerMenuOpenREG)" Argument="&quot;%1&quot;" />
+							</Extension>
+							<Extension Id="jif">
+								<Verb Id="open" Command="!(loc.ExplorerMenuOpenREG)" Argument="&quot;%1&quot;" />
+							</Extension>
+							<Extension Id="mpo">
+								<Verb Id="open" Command="!(loc.ExplorerMenuOpenREG)" Argument="&quot;%1&quot;" />
 							</Extension>
 						</ProgId>
 

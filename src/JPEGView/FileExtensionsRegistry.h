@@ -7,6 +7,7 @@ enum RegResult {
 	Reg_ErrorWriteKey, // Error writing the key
 	Reg_ErrorChangeDACL, // Error changing the DACL
 	Reg_ErrorProtectedByHash, // Key is protected by cryptographic hash (Windows 8 only)
+	Reg_RegisteredInHKLM, // Extension is registered for all users in HKLM (by the installer); the app cannot unregister it
 	Reg_Internal
 };
 

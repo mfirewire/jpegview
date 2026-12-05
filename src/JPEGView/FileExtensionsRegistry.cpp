@@ -60,16 +60,21 @@ static bool SetRegistryStringValue(HKEY key, LPCTSTR name, LPCTSTR stringValue) 
 }
 
 // Checks if JPEGView is registered as application in the registry
+// F-L65: the installed version registers under HKLM, so if the HKCU
+// lookup fails, fall back to the merged HKCR view (which includes HKLM),
+// following the HKCU-then-HKCR pattern of CheckJPEGViewIsShellOpenHandler.
 static bool IsRegistered() {
 	HKEY key;
-	if (RegOpenKeyEx(HKEY_CURRENT_USER, _T("Software\\Classes\\Applications\\JPEGView.exe\\shell\\open\\command"), 0, KEY_READ, &key) == ERROR_SUCCESS) {
-		CString value;
-		bool bOk = GetRegistryStringValue(key, NULL, value);
-		bOk = bOk && Helpers::stristr(value, CSettingsProvider::This().GetEXEPath()) != NULL;
-		RegCloseKey(key);
-		return bOk;
+	if (RegOpenKeyEx(HKEY_CURRENT_USER, _T("Software\\Classes\\Applications\\JPEGView.exe\\shell\\open\\command"), 0, KEY_READ, &key) != ERROR_SUCCESS) {
+		if (RegOpenKeyEx(HKEY_CLASSES_ROOT, _T("Applications\\JPEGView.exe\\shell\\open\\command"), 0, KEY_READ, &key) != ERROR_SUCCESS) {
+			return false;
+		}
 	}
-	return false;
+	CString value;
+	bool bOk = GetRegistryStringValue(key, NULL, value);
+	bOk = bOk && Helpers::stristr(value, CSettingsProvider::This().GetEXEPath()) != NULL;
+	RegCloseKey(key);
+	return bOk;
 }
 
 // Gets the registry path for the registration of the given file extension, relative to HKCU
@@ -115,6 +120,26 @@ static bool CheckExtensionRegisteredInClasses(LPCTSTR sExtension) {
 
 	bool isRegistered = false;
 	CString value;
+	if (GetRegistryStringValue(key, NULL, value)) {
+		isRegistered = CheckJPEGViewIsShellOpenHandler(value);
+	}
+	RegCloseKey(key);
+	return isRegistered;
+}
+
+// Checks if the given extension is registered for JPEGView in
+// HKEY_LOCAL_MACHINE\Software\Classes (i.e. installed for all users).
+// F-L63: CheckExtensionRegisteredInClasses looks at HKCU Classes first
+// and then the merged HKCR view, so it cannot tell an HKCU Classes
+// registration (whose UserChoice value the app can delete) from an
+// installer registration in HKLM. This checks HKLM directly, read-only.
+static bool CheckExtensionRegisteredInHKLM(LPCTSTR sExtension) {
+	HKEY key;
+	if (RegOpenKeyEx(HKEY_LOCAL_MACHINE, CString(_T("Software\\Classes\\")) + sExtension, 0, KEY_READ, &key) != ERROR_SUCCESS) {
+		return false;
+	}
+	CString value;
+	bool isRegistered = false;
 	if (GetRegistryStringValue(key, NULL, value)) {
 		isRegistered = CheckJPEGViewIsShellOpenHandler(value);
 	}
@@ -174,18 +199,31 @@ static bool IsProtectedByHash(LPCTSTR subKeyRelativeToHKCU, bool checkForRegistr
 		bool hasHashValue = GetRegistryStringValue(key, _T("Hash"), value);
 		bool hasProgId = GetRegistryStringValue(key, _T("ProgId"), value);
 		RegCloseKey(key);
+		// F-L62: on registration, the program's own JPEGViewImageFile ProgId
+		// is exempt too, but only when its open command really points at
+		// this machine's EXE (never a same-named ProgId owned by someone else).
+		// The unregister branch (checkForRegistration == false) is untouched:
+		// a Hash-protected choice stays protected when unregistering.
 		return checkForRegistration ?
-			hasHashValue && !(hasProgId && value == _T("Applications\\JPEGView.exe")) :
+			hasHashValue && !(hasProgId && (value == _T("Applications\\JPEGView.exe") ||
+				(value == _T("JPEGViewImageFile") && CheckJPEGViewIsShellOpenHandler(_T("JPEGViewImageFile"))))) :
 			hasHashValue;
 	}
 	return false;
 }
 
 // Registers JPEGView in the MRU list for the extension so that it appears in the 'Open with' list
-static void RegisterInMRU(LPCTSTR sRegMRUPath) {
+// Returns true if JPEGView is now in the list (or was already there), false if it could not be added.
+// Callers ignore the return value: the MRU list is only 'Open With' decoration, a failure or an
+// eviction does not affect the registration result.
+// F-L64: when the list is full (last letter 'z'), a free letter left behind by a deleted entry
+// is reused first; if there is none, the least-recently-used entry (the last letter of MRUList)
+// is evicted and its value rewritten to JPEGView.exe. The letter stays in place, i.e. still last,
+// consistent with the existing 'append at end' behaviour; MRU ordering semantics are unchanged.
+static bool RegisterInMRU(LPCTSTR sRegMRUPath) {
 	HKEY key;
 	if (RegOpenKeyEx(HKEY_CURRENT_USER, sRegMRUPath, 0, KEY_READ | KEY_WRITE, &key) != ERROR_SUCCESS)
-		return;
+		return false;
 
 	auto_hkey autoKey(key);
 
@@ -193,9 +231,9 @@ static void RegisterInMRU(LPCTSTR sRegMRUPath) {
 	if (!GetRegistryStringValue(key, _T("MRUList"), mruList) || mruList.IsEmpty()) {
 		// No MRU list yet, create new list containing JPEGView.exe
 		if (SetRegistryStringValue(key, _T("MRUList"), _T("a"))) {
-			SetRegistryStringValue(key, _T("a"), _T("JPEGView.exe"));
+			return SetRegistryStringValue(key, _T("a"), _T("JPEGView.exe"));
 		}
-		return;
+		return false;
 	}
 
 	for (int index = 0; index < mruList.GetLength(); index++) {
@@ -203,20 +241,32 @@ static void RegisterInMRU(LPCTSTR sRegMRUPath) {
 		CString mruValue;
 		if (GetRegistryStringValue(key, mruEntry, mruValue)) {
 			if (mruValue == _T("JPEGView.exe")) {
-				return; // already in MRU list, do nothing
+				return true; // already in MRU list, do nothing
 			}
 		}
 	}
-	// append another entry to the MRU list with JPEGView.exe
-	CString nextMRUEntry = CString(wchar_t(mruList.GetAt(mruList.GetLength() - 1) + 1));
-	// another solution
-	// https://stackoverflow.com/questions/12602526/how-can-i-convert-an-int-to-a-cstring
-	// could not just cast CString(int), kept getting
-	// error C2440: '<function-style-cast>': cannot convert from 'int' to 'ATL::CString'
-	// CString nextMRUEntry; nextMRUEntry.Format(_T("%d"), mruList.GetAt(mruList.GetLength() - 1) + 1);
-	if (nextMRUEntry.GetAt(0) <= _T('z') && SetRegistryStringValue(key, _T("MRUList"), mruList + nextMRUEntry)) {
-		SetRegistryStringValue(key, nextMRUEntry, _T("JPEGView.exe"));
+
+	// Reuse a free letter first: a letter not in MRUList, or one whose value
+	// is missing (left behind by an entry deleted by another program).
+	for (TCHAR letter = _T('a'); letter <= _T('z'); letter++) {
+		CString mruEntry(letter);
+		CString mruValue;
+		bool bLetterInList = mruList.Find(mruEntry) >= 0;
+		if (!bLetterInList || !GetRegistryStringValue(key, mruEntry, mruValue)) {
+			if (!bLetterInList && !SetRegistryStringValue(key, _T("MRUList"), mruList + mruEntry)) {
+				return false;
+			}
+			return SetRegistryStringValue(key, mruEntry, _T("JPEGView.exe"));
+		}
 	}
+
+	// No free letter: the list is full. Evict the least-recently-used entry,
+	// the value behind the last letter of MRUList, by rewriting it to JPEGView.exe.
+	CString lastMRUEntry = CString(mruList.GetAt(mruList.GetLength() - 1));
+	CString evictedValue;
+	GetRegistryStringValue(key, lastMRUEntry, evictedValue);
+	OutputDebugString(CString(_T("JPEGView: Open With MRU list for ")) + sRegMRUPath + _T(" is full, evicting least-recently-used entry '") + lastMRUEntry + _T("' (") + evictedValue + _T(")\n"));
+	return SetRegistryStringValue(key, lastMRUEntry, _T("JPEGView.exe"));
 }
 
 // Registers the given extension for JPEGView
@@ -324,8 +374,15 @@ static RegResult RegisterExtension(LPCTSTR sExtension, bool bNewRegistryFormat, 
 static RegResult UnregisterExtension(LPCTSTR sExtension, bool bNewRegistryFormat, bool bIsWindows8, bool bChangeDACLIfRequired) {
 	bool bRegisteredInHKLM;
 	bool bRegistered = CheckExtensionRegistered(sExtension, bNewRegistryFormat, bRegisteredInHKLM);
-	if (!bRegistered || bRegisteredInHKLM) {
+	if (!bRegistered) {
 		return Reg_Success;
+	}
+	// F-L63: bRegisteredInHKLM cannot tell an HKCU Classes registration
+	// (deletable UserChoice) from an installer registration in HKLM, so
+	// check HKLM directly. An extension registered for all users is
+	// reported honestly instead of as success; nothing is deleted here.
+	if (CheckExtensionRegisteredInHKLM(sExtension)) {
+		return Reg_RegisteredInHKLM;
 	}
 
 	CString sRegKeyPathForExtension = GetRegKeyPathForExtension(sExtension, bNewRegistryFormat);

@@ -156,6 +156,7 @@ LRESULT CFileExtensionsDlg::OnOK(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*
 	CString sFailedEndings;
 	CString sChangeDACLRequiredEndings;
 	CString sProtectedByWindowsEndings;
+	CString sRegisteredInHKLMEndings;
 	std::list<CString> endingsToRegisterSecondTry;
 	std::list<CString> endingsToUnregisterSecondTry;
 
@@ -185,6 +186,9 @@ LRESULT CFileExtensionsDlg::OnOK(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*
 		} else if (result == Reg_ErrorProtectedByHash) {
 			sProtectedByWindowsEndings += _T("\n");
 			sProtectedByWindowsEndings += *it;
+		} else if (result == Reg_RegisteredInHKLM) {
+			sRegisteredInHKLMEndings += _T("\n");
+			sRegisteredInHKLMEndings += *it;
 		} else if (result != Reg_Success) {
 			sFailedEndings += _T("\n");
 			sFailedEndings += *it;
@@ -227,6 +231,19 @@ LRESULT CFileExtensionsDlg::OnOK(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*
 		msg += CNLS::GetString(_T("Use the 'Default Programs' configuration dialog from the operating system instead."));
 		msg += _T("\n");
 		msg += CNLS::GetString(_T("Alternatively, right-click an image file of the given type in Windows Explorer and select 'Open with... > Choose default program'"));
+		::MessageBox(m_hWnd, msg, CNLS::GetString(_T("Warning")), MB_OK | MB_ICONWARNING);
+	}
+	// F-L63: extensions registered for all users by the installer cannot be
+	// unregistered from inside the application; tell the user instead of
+	// reporting success while the association stays in place.
+	if (sRegisteredInHKLMEndings.GetLength() > 0) {
+		CString msg(CNLS::GetString(_T("The following image extensions are registered for all users by the installer.")));
+		msg += _T("\n");
+		msg += sRegisteredInHKLMEndings;
+		msg += _T("\n\n");
+		msg += CNLS::GetString(_T("JPEGView cannot unregister them from inside the application."));
+		msg += _T("\n");
+		msg += CNLS::GetString(_T("Use the 'Default Programs' configuration dialog from the operating system instead, or uninstall JPEGView."));
 		::MessageBox(m_hWnd, msg, CNLS::GetString(_T("Warning")), MB_OK | MB_ICONWARNING);
 	}
 
