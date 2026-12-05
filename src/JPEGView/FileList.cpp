@@ -37,6 +37,49 @@ static void AddToFileList(std::list<CFileDesc> & fileList, CFindFile & fileFind,
 	}
 }
 
+// F-M10: a directory is traversable only if it is a real directory
+// (not . / ..) without the hidden, system or reparse-point attributes
+// (junction/symlink). The attributes come from ::GetFileAttributes on the
+// full path (one stat per directory): CFindFile is WTL's atlfile.h wrapper
+// and its attribute helpers were not relied on, so the check does not
+// depend on the WTL version (no atlfile.h is available in this repo to
+// verify against). A failed GetFileAttributes (e.g. the directory vanished
+// between FindFirstFile and this call) fails open: the directory is still
+// listed and the later TryCreateFileList simply finds no images in it.
+static bool IsTraversableDirectory(CFindFile& fileFind) {
+	if (!fileFind.IsDirectory() || fileFind.IsDots()) {
+		return false;
+	}
+	DWORD dwAttrs = ::GetFileAttributes(fileFind.GetFilePath());
+	if (dwAttrs == INVALID_FILE_ATTRIBUTES) {
+		return true;
+	}
+	return (dwAttrs & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_REPARSE_POINT)) == 0;
+}
+
+// F-M10: normalize a directory path into a visited-set key: resolve '.'
+// and '..' with GetFullPathName, strip a trailing backslash (except the
+// root "C:\"), and lowercase, so spelling variants of the same directory
+// compare equal. GetFullPathName does NOT resolve junctions/symlinks, so
+// this key only guards spelling variants. If the path does not fit in
+// MAX_PATH the unnormalized path is used as the key (fail open: the set
+// still dedups exact repeats).
+static CString NormalizeDirPathForVisited(const CString& sDirectory) {
+	TCHAR szFull[MAX_PATH];
+	DWORD nLen = ::GetFullPathName(sDirectory, MAX_PATH, szFull, NULL);
+	CString sNorm;
+	if (nLen > 0 && nLen < MAX_PATH) {
+		sNorm = szFull;
+	} else {
+		sNorm = sDirectory;
+	}
+	while (sNorm.GetLength() > 3 && sNorm[sNorm.GetLength() - 1] == _T('\\')) {
+		sNorm = sNorm.Left(sNorm.GetLength() - 1);
+	}
+	sNorm.MakeLower();
+	return sNorm;
+}
+
 static bool s_bUseLogicalStringCompare = true;
 static bool s_bUseLogicalStringCompareValid = false;
 
@@ -541,7 +584,9 @@ void CFileList::Reload(LPCTSTR sFileName, bool clearForwardHistory) {
 		// current file keeps the not-found value (empty state) while
 		// m_iterStart is re-anchored at begin() below, so Next() can still
 		// detect a completed loop and advance to the next folder.
-		m_iterStart = m_bWrapAroundFolder ? FindFile(m_sInitialFile) : m_fileList.begin();
+		// F-M08: the anchor is the file being reloaded to (sCurrentFile),
+		// not the file the list was opened with (m_sInitialFile).
+		m_iterStart = m_bWrapAroundFolder ? FindFile(sCurrentFile) : m_fileList.begin();
 		// An end() anchor would make Next()'s folder-finished check
 		// unreachable (iterTemp wraps to begin() first); see the same
 		// guard in the constructor.
@@ -1145,11 +1190,11 @@ CFileList* CFileList::WrapToNextImage() {
 		CFindFile fileFind;
 		std::list<CString> dirList;
 		if (fileFind.FindFile(sNextDirRoot + "\\*")) {
-			if (fileFind.IsDirectory() && !fileFind.IsDots()) {
+			if (IsTraversableDirectory(fileFind)) {
 				dirList.push_back(fileFind.GetFileName());
 			}
 			while (fileFind.FindNextFile()) {
-				if (fileFind.IsDirectory() && !fileFind.IsDots()) {
+				if (IsTraversableDirectory(fileFind)) {
 					dirList.push_back(fileFind.GetFileName());
 				}
 			}
@@ -1176,14 +1221,43 @@ CFileList* CFileList::WrapToNextImage() {
 			}
 		}
 	} else if (sm_eMode == Helpers::NM_LoopSubDirectories) {
-		CFileList* pFileList = FindFileRecursively(m_sDirectory, _T(""), false, m_nLevel, 0);
+		// F-M10: fresh visited set for this traversal; FindFileRecursively
+		// threads it through the recursion and the backtrack.
+		std::set<CString> visitedDirs;
+		CFileList* pFileList = FindFileRecursively(m_sDirectory, _T(""), false, m_nLevel, 0, visitedDirs);
 		return pFileList;
 	}
 	return NULL;
 }
 
 CFileList* CFileList::FindFileRecursively (const CString& sDirectory, const CString& sFindAfter,
-										   bool bSearchThisFolder, int nLevel, int nRecursion) {
+										   bool bSearchThisFolder, int nLevel, int nRecursion, std::set<CString>& visitedDirs) {
+	// F-M10: traversal-lifetime visited set (spelling-normalized keys).
+	// A directory already searched in this traversal is skipped, so each
+	// directory's child list runs at most once and the walk cannot revisit
+	// a directory reached twice under different spellings. Each directory
+	// is inserted on entry, including the backtracked-to parent, which is
+	// only ever entered once per traversal (the backtrack strictly ascends).
+	// Residual: this spelling-only key does NOT by itself stop a junction
+	// pointing back at an ancestor -- each level down through the junction
+	// adds the junction name, so the path spells differently at every level
+	// and never repeats. Junction cycles are currently prevented one level
+	// up instead: IsTraversableDirectory excludes FILE_ATTRIBUTE_REPARSE_POINT
+	// at both enumeration points, so a junction is never entered as a traversal
+	// step. Only a final-path key would stop such a cycle if a junction were
+	// ever entered (fail-open attribute read, or a future enumeration path
+	// without the reparse filter); GetFinalPathNameByHandle was evaluated
+	// and not used for that key: the project targets XP (WINVER / _WIN32_WINNT
+	// 0x0501, stdafx.h), where the API is not declared, and resolving every
+	// visited directory would cost a handle open per directory with failure
+	// modes on network drives and permission-denied directories. See also the
+	// known-issues file. The m_prev chain check in TryCreateFileList is kept
+	// untouched as the last defence against the m_next list forming a cycle.
+	CString sNormDir = NormalizeDirPathForVisited(sDirectory);
+	if (visitedDirs.find(sNormDir) != visitedDirs.end()) {
+		return NULL;
+	}
+	visitedDirs.insert(sNormDir);
 	if (bSearchThisFolder) {
 		CFileList* pFileList = TryCreateFileList(sDirectory + "\\", nLevel);
 		if (pFileList != NULL) {
@@ -1194,11 +1268,11 @@ CFileList* CFileList::FindFileRecursively (const CString& sDirectory, const CStr
 	CFindFile fileFind;
 	std::list<CString> dirList;
 	if (fileFind.FindFile(sDirectory + "\\*")) {
-		if (fileFind.IsDirectory() && !fileFind.IsDots()) {
+		if (IsTraversableDirectory(fileFind)) {
 			dirList.push_back(fileFind.GetFileName());
 		}
 		while (fileFind.FindNextFile()) {
-			if (fileFind.IsDirectory() && !fileFind.IsDots()) {
+			if (IsTraversableDirectory(fileFind)) {
 				dirList.push_back(fileFind.GetFileName());
 			}
 		}
@@ -1211,7 +1285,7 @@ CFileList* CFileList::FindFileRecursively (const CString& sDirectory, const CStr
 		std::list<CString>::iterator iter;
 		for (iter = dirList.begin( ); iter != dirList.end( ); iter++ ) {
 			if (bStart) {
-				CFileList* pFileList = FindFileRecursively(sDirectory + "\\" + *iter, _T(""), true, nLevel+1, nRecursion+1);
+				CFileList* pFileList = FindFileRecursively(sDirectory + "\\" + *iter, _T(""), true, nLevel+1, nRecursion+1, visitedDirs);
 				if (pFileList != NULL) {
 					return pFileList;
 				}
@@ -1234,7 +1308,7 @@ CFileList* CFileList::FindFileRecursively (const CString& sDirectory, const CStr
 		int nPos = sDirectory.ReverseFind(_T('\\'));
 		CString sParentDir = (nPos > 0) ? sDirectory.Left(nPos) : _T("");
 		CString sThisDir = sDirectory.Right(sDirectory.GetLength() - nPos - 1);
-		return FindFileRecursively(sParentDir, sThisDir, false, nLevel - 1, max(0, nRecursion - 1));
+		return FindFileRecursively(sParentDir, sThisDir, false, nLevel - 1, max(0, nRecursion - 1), visitedDirs);
 	}
 }
 

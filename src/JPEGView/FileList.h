@@ -2,6 +2,8 @@
 
 #include "Helpers.h"
 
+#include <set>
+
 class CDirectoryWatcher;
 
 // Entry in the file list, allowing sorting by different sort criteria
@@ -204,7 +206,7 @@ private:
 	CFileList* GotoFirstShown();
 	std::list<CFileDesc>::iterator FindFile(const CString& sName);
 	CFileList* FindFileRecursively (const CString& sDirectory, const CString& sFindAfter, 
-		bool bSearchThisFolder, int nLevel, int nRecursion);
+		bool bSearchThisFolder, int nLevel, int nRecursion, std::set<CString>& visitedDirs);
 	CFileList* TryCreateFileList(const CString& directory, int nNewLevel);
 	CFileList* WrapToNextImage();
 	CFileList* WrapToPrevImage();
