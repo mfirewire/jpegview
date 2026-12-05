@@ -107,10 +107,17 @@ static uint8* InsertCommentBlock(void* pJPEGStream, int& nStreamLength, LPCTSTR 
 		return NULL;
 	}
 
-	char* pBuffer = new char[utf8Length];
+	char* pBuffer = new(std::nothrow) char[utf8Length];
+	if (pBuffer == NULL) {
+		return NULL;
+	}
 	::WideCharToMultiByte(CP_UTF8, 0, comment, numberOfCharsToConvert, pBuffer, utf8Length, 0, 0);
 
-	uint8* pNewStream = new uint8[nStreamLength + utf8Length + 4]; // +4: two bytes marker, two bytes segment length
+	uint8* pNewStream = new(std::nothrow) uint8[nStreamLength + utf8Length + 4]; // +4: two bytes marker, two bytes segment length
+	if (pNewStream == NULL) {
+		delete[] pBuffer;
+		return NULL;
+	}
 	
 	if (pFirstJPGMarker[1] == 0xE0) {
 		int nApp0Len = pFirstJPGMarker[2] * 256 + pFirstJPGMarker[3];
