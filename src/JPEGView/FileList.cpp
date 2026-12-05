@@ -6,6 +6,7 @@
 #include "Shlwapi.h"
 #include <stdlib.h>
 #include <new> // ST-10: std::nothrow
+#include <vector>
 
 ///////////////////////////////////////////////////////////////////////////////////
 // Helpers
@@ -154,9 +155,10 @@ static const TCHAR* csFileEndingsInternal[cnNumEndingsInternal] = {_T("jpg"), _T
 static const TCHAR* csFileEndingsRAW = _T("*.pef;*.dng;*.crw;*.nef;*.cr2;*.mrw;*.rw2;*.orf;*.x3f;*.arw;*.kdc;*.nrw;*.dcr;*.sr2;*.srf;*.raf;*.kc2;*.erf;*.3fr;*.raw;*.mef;*.mos;*.mdc;*.cr3;*.srw");
 
 
-static const int MAX_ENDINGS = 128; // 47 internal + 5 WIC + 25 RAW = 77, plus room for FileEndingsExtra
-static int nNumEndings;
-static LPCTSTR* sFileEndings;
+// Supported file endings, unbounded (F-H03): the old MAX_ENDINGS = 128 cap
+// truncated long user FileEndingsExtra lists. Entries point at strings
+// owned by the INI copy buffers or the internal table; the list only grows.
+static std::vector<LPCTSTR> sFileEndings;
 
 __declspec(dllimport) bool __stdcall WICPresent(void);
 
@@ -170,14 +172,11 @@ static bool WICPresentGuarded(void) {
 }
 
 // Parses a semicolon separated list of file endings of the form "*.nef;*.cr2;*.dng"
-// Returns true if at least one new ending was added. F-H03 (contained
-// part only): duplicates are skipped case-
-// insensitively instead of consuming a slot, and an ending dropped
-// because the list is full is reported with OutputDebugString (no
-// MessageBox: this runs during list construction).
+// Returns true if at least one new ending was added. F-H03: the list is
+// unbounded, so no ending is ever dropped for being past a cap; duplicates
+// are skipped case-insensitively instead of consuming a slot.
 static bool ParseAndAddFileEndings(LPCTSTR sEndings) {
 	bool bAdded = false;
-	bool bWarnedFull = false;
 	if (_tcslen(sEndings) > 2) {
 		LPTSTR buffer = new TCHAR[_tcslen(sEndings) + 1]; // this buffer will not be freed deliberately!
 		_tcscpy(buffer, sEndings);
@@ -193,22 +192,17 @@ static bool ParseAndAddFileEndings(LPCTSTR sEndings) {
 			if (_tcslen(sStart) > 2) {
 				LPCTSTR sEnding = sStart + 2;
 				bool bDuplicate = false;
-				for (int i = 0; i < nNumEndings; i++) {
+				for (int i = 0; i < (int)sFileEndings.size(); i++) {
 					if (_tcsicmp(sFileEndings[i], sEnding) == 0) {
 						bDuplicate = true;
 						break;
 					}
 				}
 				if (bDuplicate) {
-					// already in the list: do not consume a slot
-				} else if (nNumEndings < MAX_ENDINGS) {
-					sFileEndings[nNumEndings++] = sEnding;
+					// already in the list: do not add it again
+				} else {
+					sFileEndings.push_back(sEnding);
 					bAdded = true;
-				} else if (!bWarnedFull) {
-					CString sMsg;
-					sMsg.Format(_T("JPEGView: file ending list full (%d), dropping '%s'\n"), MAX_ENDINGS, sEnding);
-					::OutputDebugString(sMsg);
-					bWarnedFull = true;
 				}
 			}
 			sStart = sCurrent;
@@ -218,13 +212,10 @@ static bool ParseAndAddFileEndings(LPCTSTR sEndings) {
 }
 
 // Gets all supported file endings, including the ones from WIC.
-// The length of the returned list is nNumEndings
+// The length of the returned list is (int)sFileEndings.size()
 static LPCTSTR* GetSupportedFileEndingList() {
-	if (sFileEndings == NULL) {
-		sFileEndings = new LPCTSTR[MAX_ENDINGS];
-		for (nNumEndings = 0; nNumEndings < cnNumEndingsInternal; nNumEndings++) {
-			sFileEndings[nNumEndings] = csFileEndingsInternal[nNumEndings];
-		}
+	if (sFileEndings.empty()) {
+		sFileEndings.assign(csFileEndingsInternal, csFileEndingsInternal + cnNumEndingsInternal);
 
 		LPCTSTR sFileEndingsWIC = CSettingsProvider::This().FilesProcessedByWIC();
 		if (_tcslen(sFileEndingsWIC) > 2 && WICPresentGuarded()) {
@@ -233,12 +224,13 @@ static LPCTSTR* GetSupportedFileEndingList() {
 		ParseAndAddFileEndings(CSettingsProvider::This().FileEndingsRAW());
 		ParseAndAddFileEndings(CSettingsProvider::This().FileEndingsExtra());
 	}
-	return sFileEndings;
+	return sFileEndings.data();
 }
 
 // E4: sorted index over the supported file endings, for O(log n) lookup
-// instead of a linear scan (up to MAX_ENDINGS entries) per file in
-// FindFiles / per IsImageFile call. The entries point into the same
+// instead of a linear scan (one entry per ending in the unbounded list)
+// per file in FindFiles / per IsImageFile call. The entries point into
+// the same
 // storage as sFileEndings, so no ending string is ever copied; the index
 // is rebuilt whenever ParseAndAddFileEndings grows the list (e.g. a
 // temporarily added RAW ending, O-05), detected by the count. The list
@@ -248,8 +240,8 @@ struct SFileEndingEntry {
 	LPCTSTR pszEnding; // extension without dot, e.g. "nef"
 	int nOriginalIndex; // position in sFileEndings (E9 match priority)
 };
-static SFileEndingEntry* sSortedFileEndings = NULL; // never freed, like sFileEndings
-static int s_nSortedFileEndings = -1; // nNumEndings the index was built from
+static SFileEndingEntry* sSortedFileEndings = NULL; // freed and rebuilt when the list grows
+static int s_nSortedFileEndings = -1; // (int)sFileEndings.size() the index was built from
 
 static int __cdecl CompareFileEndings(const void* pA, const void* pB) {
 	return _tcsicmp(((const SFileEndingEntry*)pA)->pszEnding, ((const SFileEndingEntry*)pB)->pszEnding);
@@ -260,16 +252,22 @@ static int __cdecl CompareFileEndings(const void* pA, const void* pB) {
 // nothrow the caller fails closed instead (FindSupportedEndingRun
 // reports "no match", so FindFiles lists nothing and IsImageFile
 // returns false) and retries the allocation on the next call, since
-// s_nSortedFileEndings stays -1.
+// s_nSortedFileEndings stays -1. On a rebuild (the list grew) the new
+// index is allocated before the old one is freed, so a failed
+// allocation keeps the previous, still-valid index.
 static bool EnsureSortedFileEndings() {
 	LPCTSTR* allFileEndings = GetSupportedFileEndingList();
-	if (sSortedFileEndings == NULL) {
-		sSortedFileEndings = new(std::nothrow) SFileEndingEntry[MAX_ENDINGS];
-		if (sSortedFileEndings == NULL) {
+	int nNumEndings = (int)sFileEndings.size();
+	if (s_nSortedFileEndings != nNumEndings) {
+		// Rebuild the index sized to the current list (F-H03: unbounded).
+		// Allocate the new index before freeing the old one, so a failed
+		// allocation keeps the previous index and fails closed (ST-10).
+		SFileEndingEntry* pNewIndex = new(std::nothrow) SFileEndingEntry[nNumEndings];
+		if (pNewIndex == NULL) {
 			return false;
 		}
-	}
-	if (s_nSortedFileEndings != nNumEndings) {
+		delete[] sSortedFileEndings;
+		sSortedFileEndings = pNewIndex;
 		for (int i = 0; i < nNumEndings; i++) {
 			sSortedFileEndings[i].pszEnding = allFileEndings[i];
 			sSortedFileEndings[i].nOriginalIndex = i;
@@ -405,9 +403,9 @@ CFileList::CFileList(const CString & sInitialFile, CDirectoryWatcher & directory
 	if (!bIsDirectory && !bImageFile && !sExtensionInitialFile.IsEmpty() && Helpers::IsInFileEndingList(csFileEndingsRAW, (LPCTSTR)sDottedInitialExtension + 1)) {
 		// initial file is a supported camera raw file but was excluded in INI file - add temporarily to file ending list
 		// F-H03: only claim the file is an image file when the extension
-		// was actually added. If the list is full the file must fall
-		// through to the single-file branch instead of FindFiles plus
-		// the first-image fallback.
+		// was actually added (a duplicate adds nothing). Otherwise the
+		// file must fall through to the single-file branch instead of
+		// FindFiles plus the first-image fallback.
 		if (ParseAndAddFileEndings(_T("*.") + sExtensionInitialFile)) {
 			CSettingsProvider::This().AddTemporaryRAWFileEnding(sExtensionInitialFile);
 			bImageFile = true;
@@ -485,10 +483,10 @@ CFileList::~CFileList() {
 CString CFileList::GetSupportedFileEndings() {
 	LPCTSTR* allFileEndings = GetSupportedFileEndingList();
 	CString sList;
-	for (int i = 0; i < nNumEndings; i++) {
+	for (int i = 0; i < (int)sFileEndings.size(); i++) {
 		sList += _T("*.");
 		sList += allFileEndings[i];
-		if (i+1 < nNumEndings) sList += _T(";");
+		if (i+1 < (int)sFileEndings.size()) sList += _T(";");
 	}
 	return sList;
 }
