@@ -112,8 +112,10 @@ static int _GetKeyCode(LPTSTR sKey) {
 
 // Returns the combined key code, or -1 when the shortcut is invalid: an
 // unrecognized token, a repeated modifier ("Ctrl+Ctrl+Q" would sum the
-// modifier bit twice into a value no real key press ever produces), or a
-// second base key ("Q+W" likewise never matches a single key press).
+// modifier bit twice into a value no real key press ever produces), a
+// second base key ("Q+W" likewise never matches a single key press), or a
+// modifier-only combination ("Ctrl" with no base key: no key press ever
+// produces a bare-modifier code, see GetCommandIdForKey).
 // Callers treat -1 like 0 (no mapping); both are <= 0, so a single
 // "nKeyCode <= 0" check covers the old empty case and the new rejects.
 static int _ParseKeys(LPTSTR sKeys, CString* pReason = NULL) {
@@ -152,6 +154,16 @@ static int _ParseKeys(LPTSTR sKeys, CString* pReason = NULL) {
 		}
 		nKeyCode += nCode;
 		sKeys++;
+	}
+	// F-L57: a modifier-only shortcut ("Ctrl", "Ctrl+Shift") has no base
+	// key, so no real key press ever produces its code (GetCommandIdForKey
+	// always combines a virtual key with the modifier state). Reject it
+	// like the other dead mappings above instead of registering it.
+	if (!bBaseKeySeen) {
+		if (pReason != NULL) {
+			*pReason = _T("modifier-only shortcut (no base key: no key press ever produces it)");
+		}
+		return -1;
 	}
 	return nKeyCode;
 }
@@ -213,20 +225,24 @@ CKeyMap::CKeyMap() {
 	CString sLoadedKeyMapPath;
 	bool bLoadedKeyMapIsUserFile = false;
 
+	// F-L58: the KeyMap and symbols files are read as UTF-8 ("r, ccs=UTF-8"):
+	// a UTF-8 BOM is consumed instead of eating the first line's binding,
+	// and a UTF-16 BOM takes precedence over the ccs flag (MSVC fopen docs),
+	// so a UTF-16 file is decoded as UTF-16 instead of truncating at NUL.
 	// check if the use directory keymap.txt exists
-	fkm_ptr = _tfopen(CString(Helpers::JPEGViewAppDataPath()) + KEYMAP_USER_FILE_NAME, _T("r"));
+	fkm_ptr = _tfopen(CString(Helpers::JPEGViewAppDataPath()) + KEYMAP_USER_FILE_NAME, _T("r, ccs=UTF-8"));
 	if (fkm_ptr != NULL) {
 		sLoadedKeyMapPath = CString(Helpers::JPEGViewAppDataPath()) + KEYMAP_USER_FILE_NAME;
 		bLoadedKeyMapIsUserFile = true;
 	} else {
 		// the appdata one doesn't exist, try the local directory
-		fkm_ptr = _tfopen(exe_path + KEYMAP_USER_FILE_NAME, _T("r"));
+		fkm_ptr = _tfopen(exe_path + KEYMAP_USER_FILE_NAME, _T("r, ccs=UTF-8"));
 		if (fkm_ptr != NULL) {
 			sLoadedKeyMapPath = exe_path + KEYMAP_USER_FILE_NAME;
 			bLoadedKeyMapIsUserFile = true;
 		} else {
 			// the user one doesn't exist either, load the default file (if that doesn't exist either someone messed up)
-			fkm_ptr = _tfopen(exe_path + KEYMAP_DEFAULT_FILE_NAME, _T("r"));
+			fkm_ptr = _tfopen(exe_path + KEYMAP_DEFAULT_FILE_NAME, _T("r, ccs=UTF-8"));
 		}
 	}
 
@@ -238,8 +254,19 @@ CKeyMap::CKeyMap() {
 	}
 
 	// no symbols file
-	FILE* fsym_ptr = _tfopen(exe_path + KEYMAP_SYMBOLS_FILE_NAME, _T("r"));
+	FILE* fsym_ptr = _tfopen(exe_path + KEYMAP_SYMBOLS_FILE_NAME, _T("r, ccs=UTF-8"));
 	if (fsym_ptr == NULL) {
+		// F-L59(a): a missing symbols file used to fail silently (only Esc
+		// survived, via AddDefaultEscapeHandling below), leaving every
+		// custom shortcut dead with no hint. Log the path and record a
+		// file-level conflict entry, so ShowRejectedShortcuts reports it
+		// once; the KeyMap-file fallback above is designed behaviour and
+		// is not reported here.
+		CString sSymbolsPath = exe_path + KEYMAP_SYMBOLS_FILE_NAME;
+		OutputDebugString(_T("KeyMap: symbols file not found: "));
+		OutputDebugString(sSymbolsPath);
+		OutputDebugString(_T("\n"));
+		RecordRejectedShortcut(sSymbolsPath, _T("symbols file missing: custom shortcuts are unavailable, only Esc works"), true);
 		fclose(fkm_ptr);
 		AddDefaultEscapeHandling();
 		return;
@@ -249,12 +276,18 @@ CKeyMap::CKeyMap() {
 	const int BUFF_LEN = 256;
 	TCHAR lineBuff[BUFF_LEN];
 
-	const int SYMBOL_TABLE_LEN = 4096;
+	// F-L59(b): raised from 4096 (117 symbols / 2141 name-table bytes today,
+	// about half full) to 16384, about 7x headroom; a full table now logs
+	// and is reported instead of silently discarding symbols.
+	const int SYMBOL_TABLE_LEN = 16384;
 	TCHAR symbolTable[SYMBOL_TABLE_LEN];
 	TCHAR* pSymbolTableEnd = &(symbolTable[SYMBOL_TABLE_LEN - 1]);
 	TCHAR* pSymbolTable = &(symbolTable[0]);
 
 	stdext::hash_map<LPCTSTR, int, CHashCompareLPCTSTR> m_symbolMap;
+
+	// F-L59(b): symbols discarded because the table filled up (see below).
+	int nSymbolsDiscarded = 0;
 
 	// read the symbols file first to get all valid symbols
 	while (_fgetts(lineBuff, BUFF_LEN, fsym_ptr) != NULL) {
@@ -274,8 +307,24 @@ CKeyMap::CKeyMap() {
 				_tcscpy(pSymbolTable, sSymbol);
 				m_symbolMap[pSymbolTable] = nValue;
 				pSymbolTable += nSymbolLen + 1;
-			} // else the symbol table is full
+			} else {
+				// F-L59(b): the symbol table is full; the symbol is
+				// discarded, so log it (with the running count) and
+				// report it once after the loop, below.
+				nSymbolsDiscarded++;
+				CString sOverflow;
+				sOverflow.Format(_T("KeyMap: symbol table full, discarding symbol '%s' (%d discarded so far)\n"), sSymbol, nSymbolsDiscarded);
+				OutputDebugString(sOverflow);
+			}
 		} // the symbols file is standalone, all other definitions are ignored
+	}
+	if (nSymbolsDiscarded > 0) {
+		// F-L59(b): one file-level conflict entry for all discarded
+		// symbols, so ShowRejectedShortcuts reports it once (same
+		// mechanism as the missing-symbols entry above).
+		CString sDetail;
+		sDetail.Format(_T("symbol table full: %d symbol(s) discarded, custom shortcuts using them do not work"), nSymbolsDiscarded);
+		RecordRejectedShortcut(exe_path + KEYMAP_SYMBOLS_FILE_NAME, sDetail, true);
 	}
 
 	fclose(fsym_ptr);
@@ -398,7 +447,7 @@ CString CKeyMap::GetShortcutKey(int combinedKeyCode) {
 // recorded as rejected. Runs before AddDefaultEscapeHandling so the INI
 // overrides (ApplyIniOverrides) still win over a merged binding.
 void CKeyMap::MergeMissingDefaultBindings(LPCTSTR sExePath, stdext::hash_map<LPCTSTR, int, CHashCompareLPCTSTR>& symbolMap) {
-	FILE* fdefault_ptr = _tfopen(CString(sExePath) + KEYMAP_DEFAULT_FILE_NAME, _T("r"));
+	FILE* fdefault_ptr = _tfopen(CString(sExePath) + KEYMAP_DEFAULT_FILE_NAME, _T("r, ccs=UTF-8"));
 	if (fdefault_ptr == NULL) {
 		return; // shipped default missing: nothing to merge
 	}
