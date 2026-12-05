@@ -487,6 +487,7 @@ Zoom to Selection	縮放到選擇內容
 Image size exceeds the limit (MaxImagePixelsMP)	影像尺寸超過上限 (MaxImagePixelsMP)
 Failed to save settings to the INI file.	儲存設定到 INI 檔案失敗。
 Could not create the user INI file from the template. Default settings may be missing.	
+The slideshow list '%s' is larger than the size limit of %d KB (INI key MaxSlideShowFileListSizeKB), so entries past the limit were not loaded.	
 Failed to set the desktop wallpaper.	設定桌面壁紙失敗。
 Not enough memory to copy the image to the clipboard.	記憶體不足，無法將影像複製到剪貼簿。
 The file name contains characters that are not allowed.	檔案名稱包含不允許的字元。

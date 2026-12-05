@@ -112,6 +112,30 @@ static bool UseLogicalStringCompare() {
 	return s_bUseLogicalStringCompare;
 }
 
+// F-L07: folder names sort by the same rules as file names
+// (CFileDesc::SortAscending / operator<): logical string compare
+// (StrCmpLogicalW, or _tcsicoll when the registry disables it) and
+// the sort direction from sm_bSortAscending. Strict weak ordering
+// like operator<: compare ascending first, then the reverse; equal
+// keys compare equal in both directions (never "a<b ^ invert").
+static bool CompareDirNamesAscending(const CString& sA, const CString& sB) {
+	if (UseLogicalStringCompare()) {
+		return StrCmpLogicalW(sA, sB) < 0;
+	} else {
+		return _tcsicoll(sA, sB) < 0;
+	}
+}
+
+static bool CompareDirNames(const CString& sA, const CString& sB) {
+	if (CompareDirNamesAscending(sA, sB)) {
+		return CFileDesc::IsSortedAscending();
+	}
+	if (CompareDirNamesAscending(sB, sA)) {
+		return !CFileDesc::IsSortedAscending();
+	}
+	return false; // equal names
+}
+
 ///////////////////////////////////////////////////////////////////////////////////
 // CFileDesc
 ///////////////////////////////////////////////////////////////////////////////////
@@ -419,7 +443,7 @@ static TCHAR* FindSlideShowEndingDot(TCHAR* pLine) {
 
 CFileList::CFileList(const CString & sInitialFile, CDirectoryWatcher & directoryWatcher, 
 	Helpers::ESorting eInitialSorting, bool isSortedAscending, bool bWrapAroundFolder, int nLevel, bool forceSorting)
-	: m_directoryWatcher(directoryWatcher), m_nCurrentIndex(-1) {
+	: m_directoryWatcher(directoryWatcher), m_nCurrentIndex(-1), m_bSlideShowListTruncated(false) {
 
 	CFileDesc::SetSorting(eInitialSorting, isSortedAscending);
 	m_bDeleteHistory = true;
@@ -429,13 +453,23 @@ CFileList::CFileList(const CString & sInitialFile, CDirectoryWatcher & directory
 	m_next = m_prev = NULL;
 	int nPos = sInitialFile.ReverseFind(_T('\\'));
 	m_sDirectory = (nPos > 0) ? sInitialFile.Left(nPos) : _T(""); // the backslash is stripped away!
+	// F-L10: look for the dot only in the file name, not the whole path:
+	// a dotted directory (C:\my.dir\photo) used to yield the bogus
+	// extension "dir\photo". Like Helpers::GetImageFormat, the last
+	// separator may be '\' or '/'. A dot at the start of the basename
+	// (a leading-dot file such as ".jpg") still counts as an extension,
+	// again like Helpers::GetImageFormat.
+	int nSlash = max(sInitialFile.ReverseFind(_T('\\')), sInitialFile.ReverseFind(_T('/')));
 	nPos = sInitialFile.ReverseFind(_T('.'));
+	if (nPos <= nSlash) {
+		nPos = -1;
+	}
 	DWORD dwInitialFileAttributes = ::GetFileAttributes(sInitialFile);
 	// Check for INVALID_FILE_ATTRIBUTES first: its 0xFFFFFFFF value has every
 	// attribute bit set, so a path that does not exist used to be taken for a
 	// directory and the caller ended up listing the parent folder.
 	bool bIsDirectory = dwInitialFileAttributes != INVALID_FILE_ATTRIBUTES && (dwInitialFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
-	CString sExtensionInitialFile = (nPos > 0) ? sInitialFile.Right(sInitialFile.GetLength()-nPos-1) : _T("");
+	CString sExtensionInitialFile = (nPos >= 0) ? sInitialFile.Right(sInitialFile.GetLength()-nPos-1) : _T("");
 	sExtensionInitialFile.MakeLower();
 	bool bImageFile = !bIsDirectory && IsImageFile(sExtensionInitialFile);
 	// O-05: match whole ';'-separated segments, not a prefix substring:
@@ -1202,7 +1236,7 @@ CFileList* CFileList::WrapToNextImage() {
 		if (dirList.size() == 0) {
 			return NULL; // no sibling folders
 		}
-		dirList.sort(); // sort is alphabetically
+		dirList.sort(CompareDirNames); // F-L07: same rules as file sort
 
 		// now find the current folder and take the next in list
 		// to handle the wrap around, two iterations are needed (in case the current folder is the last in the list)
@@ -1279,7 +1313,7 @@ CFileList* CFileList::FindFileRecursively (const CString& sDirectory, const CStr
 	}
 
 	if (dirList.size() > 0) {
-		dirList.sort();
+		dirList.sort(CompareDirNames); // F-L07: same rules as file sort
 
 		bool bStart = sFindAfter.GetLength() == 0;
 		std::list<CString>::iterator iter;
@@ -1378,6 +1412,79 @@ CFileList* CFileList::TryCreateFileList(const CString& directory, int nNewLevel)
 	}
 }
 
+// F-L09: minimal inline content sniff for files without an extension
+// (or with a trailing dot). Reads the first 48 bytes and compares them
+// against the same magics as the static GetImageFormat sniffer in
+// ImageLoadThread.cpp (BMP, JPEG, PNG, GIF, WebP, JXL, ftyp/AVIF/HEIF,
+// QOI, PSD, WMF, JP2, EXR, PPM/PBM/PAM, DDS, TIFF, ICO/CUR, EMF).
+// The sniffer is deliberately NOT shared: F-L30 fixes call sites only
+// (plan section 5, Q8), so the two magic tables must be kept in sync
+// by hand. Formats with no magic (TGA, SVG, HDR) are not recognised
+// here, same as in the sniffer. Only files with no usable extension
+// reach this; a sniff miss still skips the file, so .gitignore and
+// extensionless text files stay unlisted.
+static bool SniffImageFileWithoutExtension(LPCTSTR sFilePath) {
+	FILE* fptr;
+	if ((fptr = _tfopen(sFilePath, _T("rb"))) == NULL) {
+		return false;
+	}
+	unsigned char header[48] = { 0 };
+	int nSize = (int)fread(header, 1, 48, fptr);
+	fclose(fptr);
+	if (nSize < 2) {
+		return false;
+	}
+	if (header[0] == 0x42 && header[1] == 0x4d) {
+		return true; // BMP
+	} else if (header[0] == 0xff && header[1] == 0xd8) {
+		return true; // JPEG
+	} else if (nSize >= 8 && header[0] == 0x89 && header[1] == 'P' && header[2] == 'N' && header[3] == 'G' &&
+		header[4] == 0x0d && header[5] == 0x0a && header[6] == 0x1a && header[7] == 0x0a) {
+		return true; // PNG
+	} else if (nSize >= 6 && header[0] == 'G' && header[1] == 'I' && header[2] == 'F' && header[3] == '8' &&
+		(header[4] == '7' || header[4] == '9') && header[5] == 'a') {
+		return true; // GIF
+	} else if (nSize >= 12 && header[0] == 'R' && header[1] == 'I' && header[2] == 'F' && header[3] == 'F' &&
+		header[8] == 'W' && header[9] == 'E' && header[10] == 'B' && header[11] == 'P') {
+		return true; // WebP
+	} else if ((header[0] == 0xff && header[1] == 0x0a) ||
+		(nSize >= 12 && memcmp(header, "\x00\x00\x00\x0cJXL\x20\x0d\x0a\x87\x0a", 12) == 0)) {
+		return true; // JXL
+	} else if (nSize >= 8 && !memcmp(header + 4, "ftyp", 4)) {
+		return true; // AVIF / HEIF (any brand, incl. CR3 and unspecified ftyp)
+	} else if (nSize >= 4 && !memcmp(header, "qoif", 4)) {
+		return true; // QOI
+	} else if (nSize >= 4 && !memcmp(header, "8BPS", 4)) {
+		return true; // PSD
+	} else if (nSize >= 4 && header[0] == 0xd7 && header[1] == 0xcd && header[2] == 0xc6 && header[3] == 0x9a) {
+		return true; // WMF
+	} else if ((nSize >= 12 && header[0] == 0x00 && header[1] == 0x00 && header[2] == 0x00 && header[3] == 0x0c &&
+		header[4] == 0x6a && header[5] == 0x50 && header[6] == 0x20 && header[7] == 0x20) ||
+		(nSize >= 4 && header[0] == 0xff && header[1] == 0x4f && header[2] == 0xff && header[3] == 0x51)) {
+		return true; // JP2
+	} else if (nSize >= 4 && header[0] == 0x76 && header[1] == 0x2f && header[2] == 0x31 && header[3] == 0x01) {
+		return true; // EXR
+	} else if (nSize >= 2 && header[0] == 'P' && (header[1] == '5' || header[1] == '6')) {
+		return true; // PPM
+	} else if (nSize >= 2 && header[0] == 'P' && header[1] == '4') {
+		return true; // PBM
+	} else if (nSize >= 2 && header[0] == 'P' && header[1] == '7') {
+		return true; // PAM
+	} else if (nSize >= 4 && !memcmp(header, "DDS ", 4)) {
+		return true; // DDS
+	} else if (nSize >= 4 && (!memcmp(header, "II*\0", 4) || !memcmp(header, "MM\0*", 4))) {
+		return true; // TIFF (the extension is missing here, so there is
+		// no extension to prefer over the TIFF magic as the sniffer does)
+	} else if (nSize >= 4 && header[0] == 0x00 && header[1] == 0x00 &&
+		((header[2] == 0x01 && header[3] == 0x00) || (header[2] == 0x02 && header[3] == 0x00))) {
+		return true; // ICO / CUR
+	} else if (nSize >= 44 && header[0] == 0x01 && header[1] == 0x00 && header[2] == 0x00 && header[3] == 0x00 &&
+		header[40] == 0x20 && header[41] == 'E' && header[42] == 'M' && header[43] == 'F') {
+		return true; // EMF (needs the dSignature at offset 40)
+	}
+	return false;
+}
+
 void CFileList::FindFiles() {
 	m_fileList.clear();
 	if (!m_sDirectory.IsEmpty()) {
@@ -1405,6 +1512,16 @@ void CFileList::FindFiles() {
 				const CString& sFileName = fileFind.GetFileName();
 				int nLastDot = sFileName.ReverseFind(_T('.'));
 				if (nLastDot < 0 || nLastDot == sFileName.GetLength() - 1) {
+					// F-L09: a file with no dot, or a trailing dot, cannot
+					// match any ending; sniff its contents instead of
+					// rejecting it outright. A sniff miss still skips the
+					// file, so .gitignore and extensionless text files
+					// stay unlisted. Extensionless files are a minority
+					// in normal directories, so the extra open per such
+					// file does not affect the single-scan design.
+					if (SniffImageFileWithoutExtension(fileFind.GetFilePath())) {
+						AddToFileList(m_fileList, fileFind, NULL);
+					}
 					continue;
 				}
 				LPCTSTR sEnding = ((LPCTSTR) sFileName) + nLastDot + 1;
@@ -1520,8 +1637,27 @@ bool CFileList::TryReadingSlideShowList(const CString & sSlideShowFile) {
 	char* fileBuffOrig = fileBuff;
 	wchar_t* wideFileBuff = (wchar_t*)fileBuff; // same buffer interpreted as Unicode
 	fseek(fptr, nSeekPos, SEEK_SET);
-	int nRealFileSizeChars = (int)fread(fileBuff, 1, FILE_BUFFER_SIZE, fptr);
-	if (bUnicode) nRealFileSizeChars = nRealFileSizeChars/2;
+	int nRealFileSizeBytes = (int)fread(fileBuff, 1, FILE_BUFFER_SIZE, fptr);
+	// F-L17: fread exactly filling the buffer leaves feof() false at
+	// exactly the limit too, so "buffer full && !feof" cannot tell an
+	// exactly-at-limit list from an over-limit one (an exactly-200KB
+	// list would false-positive every time). Probe-read one more unit
+	// (ANSI 1 byte, Unicode 2 bytes) instead: only a successful probe
+	// proves there is more content. A Unicode file with a single
+	// dangling byte past the limit holds less than one character, so a
+	// failed 2-byte probe correctly reports nothing lost.
+	if (nRealFileSizeBytes == FILE_BUFFER_SIZE) {
+		if (bUnicode) {
+			wchar_t wProbe = 0;
+			m_bSlideShowListTruncated = fread(&wProbe, sizeof(wchar_t), 1, fptr) == 1;
+		} else {
+			char cProbe = 0;
+			m_bSlideShowListTruncated = fread(&cProbe, 1, 1, fptr) == 1;
+		}
+	} else {
+		m_bSlideShowListTruncated = false;
+	}
+	int nRealFileSizeChars = bUnicode ? nRealFileSizeBytes / 2 : nRealFileSizeBytes;
 
 	const int LINE_BUFF_SIZE = 512;
 	TCHAR lineBuff[LINE_BUFF_SIZE + 1];
@@ -1625,6 +1761,20 @@ bool CFileList::TryReadingSlideShowList(const CString & sSlideShowFile) {
 			CFindFile fileFind;
 			CString sPath = bRelativePath ? (m_sDirectory + _T('\\') + pStart) : pStart;
 			if (fileFind.FindFile(sPath)) {
+				// F-L17: absolute-path lines used to skip the extension
+				// check that relative paths get via
+				// FindSlideShowEndingDot, so an unsupported file (e.g.
+				// a .txt) was listed. Check the basename extension
+				// here; IsSupportedFileEnding takes only an extension
+				// string, never the whole path. The UNC/drive pStart
+				// extraction above is untouched.
+				if (!bRelativePath) {
+					int nSlash = max(sPath.ReverseFind(_T('\\')), sPath.ReverseFind(_T('/')));
+					int nDot = sPath.ReverseFind(_T('.'));
+					if (nDot <= nSlash || !IsSupportedFileEnding(((LPCTSTR)sPath) + nDot + 1)) {
+						continue;
+					}
+				}
 				AddToFileList(m_fileList, fileFind, NULL);
 			}
 		}

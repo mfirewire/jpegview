@@ -437,6 +437,7 @@ LRESULT CMainDlg::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam
 		StartAnimation();
 	}
 	m_nLastLoadError = GetLoadErrorAfterOpenFile();
+	ShowSlideShowListTruncatedWarning();
 	CheckIfApplyAutoFitWndToImage(true);
 	AfterNewImageLoaded(true, true, false); // synchronize to per image parameters
 
@@ -2562,6 +2563,7 @@ void CMainDlg::OpenFile(LPCTSTR sFileName, bool bAfterStartup) {
 			m_bOutOfMemoryLastImage, m_bExceptionErrorLastImage, RawLoad_Configured, &m_bSizeLimitExceededLastImage);
 	}
 	m_nLastLoadError = GetLoadErrorAfterOpenFile();
+	ShowSlideShowListTruncatedWarning();
 	if (bAfterStartup) CheckIfApplyAutoFitWndToImage(false);
 	AfterNewImageLoaded(true, false, false);
 	if (m_pCurrentImage != NULL && m_pCurrentImage->IsAnimation()) {
@@ -3947,6 +3949,20 @@ int CMainDlg::GetLoadErrorAfterOpenFile() {
 		return HelpersGUI::FileLoad_LoadError;
 	}
 	return HelpersGUI::FileLoad_Ok;
+}
+
+void CMainDlg::ShowSlideShowListTruncatedWarning() {
+	if (m_pFileList == NULL || !m_pFileList->IsSlideShowList() || !m_pFileList->SlideShowListTruncated()) {
+		return;
+	}
+	// F-L17: a slideshow list longer than MaxSlideShowFileListSizeKB used
+	// to be silently truncated; tell the user once, at open time, which
+	// file was cut and where the limit comes from. The flag is set when
+	// the list is read, and Reload re-verifies rather than re-reading,
+	// so it never re-fires for the same list.
+	CString sMessage;
+	sMessage.Format(CNLS::GetString(_T("The slideshow list '%s' is larger than the size limit of %d KB (INI key MaxSlideShowFileListSizeKB), so entries past the limit were not loaded.")), m_sStartupFile, CSettingsProvider::This().MaxSlideShowFileListSize());
+	::MessageBox(m_hWnd, sMessage, CNLS::GetString(_T("Warning")), MB_OK | MB_ICONWARNING);
 }
 
 void CMainDlg::PrefetchDIB(const CRect& clientRect) {

@@ -486,6 +486,7 @@ Zoom to Selection	Zobrazit výběr
 Image size exceeds the limit (MaxImagePixelsMP)	
 Failed to save settings to the INI file.	
 Could not create the user INI file from the template. Default settings may be missing.	
+The slideshow list '%s' is larger than the size limit of %d KB (INI key MaxSlideShowFileListSizeKB), so entries past the limit were not loaded.	
 Failed to set the desktop wallpaper.	
 Not enough memory to copy the image to the clipboard.	
 The file name contains characters that are not allowed.	

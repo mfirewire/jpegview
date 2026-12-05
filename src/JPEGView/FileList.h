@@ -132,6 +132,12 @@ public:
 	// Returns if the current file list is based on a slide show text file
 	bool IsSlideShowList() const { return m_bIsSlideShowList; }
 
+	// True when the slideshow list file was longer than
+	// MaxSlideShowFileListSizeKB and entries past the limit were not
+	// loaded (F-L17). Set by TryReadingSlideShowList; the caller
+	// (CMainDlg) shows the warning once, at open time.
+	bool SlideShowListTruncated() const { return m_bSlideShowListTruncated; }
+
 	// Returns if the current file exists
 	bool CurrentFileExists() const;
 
@@ -165,6 +171,7 @@ private:
 
 	bool m_bDeleteHistory;
 	bool m_bIsSlideShowList;
+	bool m_bSlideShowListTruncated;
 	bool m_bWrapAroundFolder;
 	int m_nLevel;
 	CString m_sInitialFile;

@@ -413,6 +413,7 @@ private:
 	CRect GetZoomTextRect(CRect imageProcessingArea);
 	void EditINIFile(bool bGlobalINI);
 	int GetLoadErrorAfterOpenFile();
+	void ShowSlideShowListTruncatedWarning();
 	void CheckIfApplyAutoFitWndToImage(bool bInInitDialog);
 	void PrefetchDIB(const CRect& clientRect);
 	bool HandleMouseButtonByKeymap(int nMouseButton, bool bExecuteCommand = true);
