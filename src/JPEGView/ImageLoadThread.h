@@ -81,6 +81,7 @@ private:
 			SizeLimitExceeded = false;
 			GateRejected = false;
 			RawLoadMode = eRawLoadMode;
+			SniffedFormat = IF_Unknown;
 		}
 
 		CString FileName;
@@ -94,6 +95,7 @@ private:
 		bool SizeLimitExceeded;  // P2-5: image exceeded the pixel cap (not OOM)
 		bool GateRejected;  // TIFF gate rejected the file (not a decode failure: never memoized)
 		ERawLoadMode RawLoadMode;  // one-shot RAW load mode (ForceFull/ForceThumb) or Configured (use DisplayFullSizeRAW)
+		EImageFormat SniffedFormat;  // F-L30: format sniffed once by ProcessRequest (:614, magic first, extension fallback); the TIFF checks in ProcessReadGDIPlusRequest use this instead of re-reading the extension, so a TIFF with no (or an unknown) extension still gets the 318/319 sanitize probe and the LibRaw CFA fallback. IF_Unknown until ProcessRequest sets it.
 	};
 
 	// Request to release image file

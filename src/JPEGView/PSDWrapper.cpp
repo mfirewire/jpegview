@@ -58,6 +58,14 @@
 
 #define PSD_HEADER_SIZE 26
 
+// F-L28: same 16 MB ICC cap as the JPEG side (Helpers.cpp
+// MAX_ICC_PROFILE_SIZE, which is static to that file). An over-large ICC
+// resource is skipped, not allocated: the common advance at the end of the
+// resource loop skips it by padded size, and pICCProfile stays NULL, so the
+// file loads as if it had no ICC profile -- the same fallback as a failed
+// allocation below.
+static const unsigned int MAX_PSD_ICC_PROFILE_SIZE = 16 * 1024 * 1024;
+
 // Throw exception if bShouldThrow is true. Setting a breakpoint in here is useful for debugging
 static inline void ThrowIf(bool bShouldThrow) {
 	if (bShouldThrow) {
@@ -265,7 +273,13 @@ CJPEGImage* PsdReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory, bool& 
 				case 0x040F: // ICC Profile
 					// P3-2: first profile wins (same as the EXIF branch
 					// below); later duplicates are skipped, not leaked.
-					if (pICCProfile == NULL) {
+					// F-L28: an ICC resource over 16 MB is rejected here
+					// (skipped, not allocated): the common advance at the
+					// end of the loop skips it by padded size, and
+					// pICCProfile stays NULL, so the file loads as if it
+					// had no ICC profile -- the same fallback as a failed
+					// allocation below.
+					if (pICCProfile == NULL && nResourceSize <= MAX_PSD_ICC_PROFILE_SIZE) {
 						pICCProfile = new(std::nothrow) char[nResourceSize];
 						if (pICCProfile != NULL) {
 							ReadFromFile(pICCProfile, hFile, nResourceSize);
@@ -463,6 +477,12 @@ CJPEGImage* PsdReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory, bool& 
 			if (nColorMode == MODE_Lab) {
 				transform = ICCProfileTransform::CreateTransform(pICCProfile, nICCProfileSize, nChannels == 4 ? ICCProfileTransform::FORMAT_LabA : ICCProfileTransform::FORMAT_Lab);
 				if (transform == NULL) {
+					// F-M21: no profile is normal (CreateTransform returns NULL
+					// for it by design, and Lab falls back to the L plane);
+					// log only when a profile exists but no transform could
+					// be built for it.
+					if (pICCProfile != NULL && nICCProfileSize > 0)
+						ICCProfileTransform::LogTransformFailure(_T("PSD"), _T("CreateTransform"), nICCProfileSize);
 					// F-M22 (reviewed): fall back to the Lightness plane as
 					// grayscale. This is set BEFORE nRowSize and the decompress
 					// loops below, so only channel 0 is read and CJPEGImage's
@@ -481,6 +501,13 @@ CJPEGImage* PsdReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory, bool& 
 				nChannels = 4;
 				transform = ICCProfileTransform::CreateTransform(pICCProfile, nICCProfileSize, ICCProfileTransform::FORMAT_YMCK);
 			}
+			// F-M21: the Lab failure above is already logged in its own
+			// branch; log a NULL transform here only for the RGB/CMYK
+			// modes, and only when a profile was actually present (no
+			// profile is normal: CreateTransform returns NULL for it by
+			// design, and CMYK falls back to the naive ink formula below).
+			if (transform == NULL && nColorMode != MODE_Lab && pICCProfile != NULL && nICCProfileSize > 0)
+				ICCProfileTransform::LogTransformFailure(_T("PSD"), _T("CreateTransform"), nICCProfileSize);
 		}
 
 		// H-01: the BGRA tone-map variant writes 4 bytes/pixel, so a
@@ -654,7 +681,12 @@ CJPEGImage* PsdReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory, bool& 
 						delete[] tempBuffer;
 					}
 				} else {
-					ICCProfileTransform::DoTransform(transform, pPixelData, pPixelData, nWidth, nHeight, nRowSize);
+					// F-M21: log only when a profile was actually present
+					// (transform is non-NULL here, but it may come from
+					// the internal CMYK profile with no embedded profile).
+					if (!ICCProfileTransform::DoTransform(transform, pPixelData, pPixelData, nWidth, nHeight, nRowSize) &&
+						pICCProfile != NULL && nICCProfileSize > 0)
+						ICCProfileTransform::LogTransformFailure(_T("PSD"), _T("DoTransform"), nICCProfileSize);
 				}
 				nChannels -= 1;
 			} else if (nChannels == 4) {
@@ -695,7 +727,13 @@ CJPEGImage* PsdReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory, bool& 
 				backgroundColor = 0;
 			}
 		} else if (!bIsHdr) {
-			ICCProfileTransform::DoTransform(transform, pPixelData, pPixelData, nWidth, nHeight, nRowSize);
+			// F-M21: transform may be NULL here (no profile is normal, and
+			// the Lab fallback already logged its CreateTransform failure),
+			// so only log a failed transform when one was actually built
+			// from a present profile.
+			if (transform != NULL && !ICCProfileTransform::DoTransform(transform, pPixelData, pPixelData, nWidth, nHeight, nRowSize) &&
+				pICCProfile != NULL && nICCProfileSize > 0)
+				ICCProfileTransform::LogTransformFailure(_T("PSD"), _T("DoTransform"), nICCProfileSize);
 		}
 
 		if (nChannels == 4) {

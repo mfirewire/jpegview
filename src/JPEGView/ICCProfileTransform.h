@@ -38,11 +38,22 @@ public:
 	// Free memory associated with the given transform
 	static void DeleteTransform(void* transform);
 
-	// True when handing this profile to CreateTransform would change nothing:
-	// it already describes sRGB, it cannot be parsed, or it describes something
-	// other than RGB data while the caller's pixels are RGB. Cameras and phones
-	// mostly embed sRGB, and skipping those keeps color management free for the
-	// common case.
+	// Log an ICC transform failure (debug output only, no UI). Callers log
+	// only when a profile was actually present: a missing profile is normal
+	// (CreateTransform returns NULL for it by design) and must stay silent.
+	static void LogTransformFailure(LPCTSTR format, LPCTSTR stage, size_t profileSize);
+
+	// True when handing this profile to CreateTransform would change nothing.
+	// Returns true in three cases: there is no profile at all (NULL or size 0);
+	// the profile already describes sRGB (its description names sRGB and its
+	// primaries and white point all match sRGB); or the profile describes
+	// something other than RGB data while the caller's pixels are RGB (lcms2
+	// would refuse the transform). Returns false in two cases: the profile
+	// cannot be opened (M-ICC1: the caller attempts the conversion anyway,
+	// CreateTransform fails cleanly on the same bytes, and the failure is
+	// logged), or it is a parseable RGB profile that is not sRGB (a conversion
+	// is genuinely needed). Cameras and phones mostly embed sRGB, and skipping
+	// those keeps color management free for the common case.
 	static bool IsNoTransformNeeded(const void* profile, unsigned int size);
 
 private:

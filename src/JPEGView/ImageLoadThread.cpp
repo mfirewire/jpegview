@@ -612,6 +612,9 @@ void CImageLoadThread::ProcessRequest(CRequestBase& request) {
 	// Get image format and read the image. The format is sniffed once here:
 	// the memo check below and the switch both need it.
 	EImageFormat eFormat = GetImageFormat(rq.FileName);
+	// F-L30: remember the sniffed format on the request so the GDI+
+	// fallback below can use it (see SniffedFormat in ImageLoadThread.h).
+	rq.SniffedFormat = eFormat;
 	// E6: a RAW/TIFF that already failed decoding (bad-file memo) is not
 	// decoded again - LibRaw, dcraw_mod and the thumbnail fallback would each
 	// chew on it again. The memo is keyed by path + size + mtime, so an
@@ -3594,7 +3597,9 @@ void CImageLoadThread::ProcessReadGDIPlusRequest(CRequest * request, void* pEXIF
 	// filename decode below, so the worst case is a missed sanitization,
 	// never a missed image.
 	HANDLE hProbeFile = NULL;
-	if (Helpers::GetImageFormat(request->FileName) == IF_TIFF && TiffChromaticityNeedsSanitization(sFileName, hProbeFile)) {
+	// F-L30: use the format sniffed at load (:614) instead of the extension:
+	// a TIFF with no (or an unknown) extension is still a TIFF here.
+	if (request->SniffedFormat == IF_TIFF && TiffChromaticityNeedsSanitization(sFileName, hProbeFile)) {
 		DeleteCachedGDIBitmap();
 		HANDLE hFile = hProbeFile;
 		if (hFile != INVALID_HANDLE_VALUE && hFile != NULL) {
@@ -3655,7 +3660,8 @@ void CImageLoadThread::ProcessReadGDIPlusRequest(CRequest * request, void* pEXIF
 	// failure. It goes through ProcessReadRAWRequest, so the gate and
 	// DisplayFullSizeRAW still apply, and a file LibRaw also rejects
 	// stays unreadable exactly as before.
-	if (request->Image == NULL && Helpers::GetImageFormat(request->FileName) == IF_TIFF) {
+	// F-L30: as above, use the sniffed format, not the extension.
+	if (request->Image == NULL && request->SniffedFormat == IF_TIFF) {
 		ProcessReadRAWRequest(request);
 	}
 }

@@ -301,6 +301,14 @@ uint8* CBasicProcessing::CreateSingleChannelLUT(double dContrastEnh, double dGam
 }
 
 int32* CBasicProcessing::CreateColorSaturationLUTs(double dSaturation) {
+	// F-L35: clamp to the panel slider / parameter-library range [0, 2].
+	// Hand-written LandscapeModeParams bypass the slider and the library
+	// round-trip clamp, so an unclamped value (e.g. 1e6) would overflow the
+	// int32 LUT entries through RoundToInt's unchecked (int) cast. Clamped,
+	// the largest entry is 255 * (0.299 + 0.701 * 2) * 65536 = 28426568
+	// (and the largest magnitude over all six tables is 31518228), far
+	// below INT32_MAX.
+	dSaturation = min(2.0, max(0.0, dSaturation));
 	const double cdScaler = 1 << 16;
 	int32* pLUTs = new int32[6 * 256];
 	for (int i = 0; i < 256; i++) {
@@ -629,6 +637,8 @@ void* CBasicProcessing::Rotate32bpp(int nWidth, int nHeight, const void* pDIBPix
 		return NULL;
 	}
 	if (nRotationAngleCW != 90 && nRotationAngleCW != 180 && nRotationAngleCW != 270) {
+		// F-L33: 360 (irot=0) is rejected by design; callers must
+		// special-case angle 0 instead of calling here.
 		return NULL; // not allowed
 	} else if (nRotationAngleCW == 180) {
 		return Rotate32bpp180(nWidth, nHeight, pDIBPixels);

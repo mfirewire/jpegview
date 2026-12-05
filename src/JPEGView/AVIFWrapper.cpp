@@ -599,7 +599,11 @@ void* AvifReader::ReadImage(int& width,
 			}
 		}
 	}
-	if (flags & AVIF_TRANSFORM_IROT) {
+	// F-L33: irot.angle == 0 means no rotation. Rotate32bpp only accepts
+	// 90/180/270 and returns NULL for 360, which used to be (correctly but
+	// only implicitly) a no-op here; skip the call outright instead of
+	// relying on that NULL fallback.
+	if ((flags & AVIF_TRANSFORM_IROT) && cache.decoder->image->irot.angle != 0) {
 		int angle = 360 - cache.decoder->image->irot.angle * 90;
 		void* pixels = CBasicProcessing::Rotate32bpp(width, height, cache.rgb.pixels, angle);
 		if (pixels != NULL) {
@@ -626,9 +630,20 @@ void* AvifReader::ReadImage(int& width,
 	// ever present alongside a PQ/HLG transfer.
 	if (!isHdr) {
 		avifRWData icc = cache.decoder->image->icc;
-		if (cache.transform == NULL)
+		if (cache.transform == NULL) {
 			cache.transform = ICCProfileTransform::CreateTransform(icc.data, icc.size, ICCProfileTransform::FORMAT_BGRA);
-		ICCProfileTransform::DoTransform(cache.transform, cache.rgb.pixels, cache.rgb.pixels, width, height);
+			// F-M21: no profile is normal (CreateTransform returns NULL for
+			// it by design); log only when a profile exists but no transform
+			// could be built for it.
+			if (cache.transform == NULL && icc.size > 0)
+				ICCProfileTransform::LogTransformFailure(_T("AVIF"), _T("CreateTransform"), icc.size);
+		}
+		if (!ICCProfileTransform::DoTransform(cache.transform, cache.rgb.pixels, cache.rgb.pixels, width, height)) {
+			// F-M21: DoTransform returns false for a NULL transform too, so
+			// only log when a profile was actually present.
+			if (icc.size > 0)
+				ICCProfileTransform::LogTransformFailure(_T("AVIF"), _T("DoTransform"), icc.size);
+		}
 	}
 	if (pGainOut != NULL && gain.valid) {
 		// Gain-map (Option D, Phase 4): the gain was extracted before

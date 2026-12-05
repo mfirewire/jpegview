@@ -545,8 +545,16 @@ void * HeifReader::ReadImage(int &width,
 	} else {
 		std::vector<uint8_t> iccp = image.get_raw_color_profile();
 		void* transform = ICCProfileTransform::CreateTransform(iccp.data(), iccp.size(), ICCProfileTransform::FORMAT_RGBA);
+		// F-M21: no profile is normal (CreateTransform returns NULL for it by
+		// design); log only when a profile exists but no transform could be
+		// built for it.
+		if (transform == NULL && !iccp.empty())
+			ICCProfileTransform::LogTransformFailure(_T("HEIF"), _T("CreateTransform"), iccp.size());
 		size_t i, j;
 		if (!ICCProfileTransform::DoTransform(transform, data, pPixelData, width, height, stride=stride)) {
+			// F-M21: only log when a profile was actually present.
+			if (!iccp.empty())
+				ICCProfileTransform::LogTransformFailure(_T("HEIF"), _T("DoTransform"), iccp.size());
 			unsigned int* o = (unsigned int*)pPixelData;
 			for (i = 0; i < height; i++) {
 				unsigned int* p = (unsigned int*)(data + i * stride);

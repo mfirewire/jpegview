@@ -339,6 +339,15 @@ bool JxlReader::DecodeJpegXlOneShot(const uint8_t* jxl, size_t size, std::vector
 						cache.decoder, JXL_COLOR_PROFILE_TARGET_DATA, &icc_size)) {
 					return false;
 				}
+				// F-L34: cap the ICC profile at 16 MB, the same unified cap
+				// as the JPEG side (Helpers.cpp MAX_ICC_PROFILE_SIZE) and
+				// the PSD side. libjxl itself only rejects decoded ICC
+				// profiles above 256 MiB (CheckPreamble in icc_codec.cc),
+				// so this cap is live, not dead; without it resize() would
+				// throw std::bad_alloc on a hostile size, caught only by
+				// the load thread's outer catch as an ExceptionError.
+				if (icc_size > 16 * 1024 * 1024)
+					return false;
 				icc_profile->resize(icc_size);
 				if (JXL_DEC_SUCCESS != JxlDecoderGetColorAsICCProfile(
 					cache.decoder,
@@ -696,9 +705,19 @@ void* JxlReader::ReadImage(int& width,
 		}
 		memcpy(pPixelData, hdrPixels, size);
 		delete[] hdrPixels;
-	} else if (cache.transform == NULL)
+	} else if (cache.transform == NULL) {
 		cache.transform = ICCProfileTransform::CreateTransform(icc_profile.data(), icc_profile.size(), ICCProfileTransform::FORMAT_RGBA);
+		// F-M21: no profile is normal (CreateTransform returns NULL for it
+		// by design); log only when a profile exists but no transform
+		// could be built for it.
+		if (cache.transform == NULL && !icc_profile.empty())
+			ICCProfileTransform::LogTransformFailure(_T("JXL"), _T("CreateTransform"), icc_profile.size());
+	}
 	if (!isHdr && !ICCProfileTransform::DoTransform(cache.transform, pixels.data(), pPixelData, width, height)) {
+		// F-M21: DoTransform returns false for a NULL transform too, so
+		// only log when a profile was actually present.
+		if (!icc_profile.empty())
+			ICCProfileTransform::LogTransformFailure(_T("JXL"), _T("DoTransform"), icc_profile.size());
 		// RGBA -> BGRA conversion (with little-endian integers)
 		uint32_t* data = (uint32_t*)pixels.data();
 		for (size_t i = 0; i * sizeof(uint32_t) < size; i++) {

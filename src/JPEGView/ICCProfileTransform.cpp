@@ -303,3 +303,15 @@ bool ICCProfileTransform::IsNoTransformNeeded(const void* /* profile */, unsigne
 }
 
 #endif
+
+// F-M21: one uniform log line for ICC transform failures in the format
+// wrappers (AVIF/HEIF/JXL/PSD). Debug output only, no UI. Callers invoke
+// this only when a profile was actually present: a missing profile is
+// normal (CreateTransform returns NULL for it by design) and stays silent.
+void ICCProfileTransform::LogTransformFailure(LPCTSTR format, LPCTSTR stage, size_t profileSize)
+{
+	TCHAR szMessage[256];
+	_stprintf_s(szMessage, 256, _T("JPEGView: ICC %s %s failed (profile size %llu bytes).\n"),
+		format, stage, (unsigned __int64)profileSize);
+	OutputDebugString(szMessage);
+}
