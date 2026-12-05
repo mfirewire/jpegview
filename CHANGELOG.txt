@@ -102,6 +102,7 @@ Other changes:
 - Hidden and system files are still listed in folder navigation (accepted behaviour, decided 2026-12-05); opening such a file directly is unaffected.
 - Forward history is still cleared after a batch rename or a save (accepted behaviour, decided 2026-12-05); the history is still kept when a file is deleted or the directory changes.
 - DirectoryWatcher: a directory path that does not fit in MAX_PATH is still truncated exactly as before, but the truncation is now a recorded decision (log only): the watcher logs the path via OutputDebugString and fails to arm for that directory, rather than silently watching the wrong path. The decision was made 2026-11-08 (code comment, `DirectoryWatcher.cpp:117-119`) and is formalised here 2026-12-05. The watcher stays non-recursive (current directory only, `FindFirstChangeNotification(..., FALSE, ...)`).
+- The header comment of the shipped JPEGView.ini no longer describes the old AppData-override layout: it now states the shipped default (EXE mode, StoreToEXEPath=true, this file is the effective settings file), that an AppData override exists only when StoreToEXEPath=false, and that 'Save parameters' / 'Edit user settings' write to the effective file in either mode; the contradictory 'Never set it to true in Program Files' warning is replaced with the actual rule (EXE mode needs a writable EXE directory, otherwise set it to false) (F-L68)
 
 Known issues:
 - JPEG 保存仍为有损重编码（解码→重编码，无无损直通，即使未做任何编辑）；采样可在 INI 配置 444/422/420（默认 420），质量默认 85（INI 可调）
