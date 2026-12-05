@@ -86,6 +86,7 @@ CSettingsProvider::CSettingsProvider(void) {
 
 	// Read if the user INI file shall be used
 	m_bUserINIExists = false;
+	m_bUserINITemplateFailed = false;
 	m_pIniGlobalSectionBuffer = NULL;
 	m_pIniUserSectionBuffer = NULL;
 	m_pGlobalKeys = NULL;
@@ -626,16 +627,23 @@ bool CSettingsProvider::SaveSettings(const CImageProcessingParams& procParams,
 	return !bWriteFailed;
 }
 
-void CSettingsProvider::SaveCopyRenamePattern(const CString& sPattern) {
+bool CSettingsProvider::SaveCopyRenamePattern(const CString& sPattern) {
 	MakeSureUserINIExists();
 
 	m_sCopyRenamePattern = sPattern;
-	WriteString(_T("CopyRenamePattern"), sPattern);
-
-	m_bUserINIExists = true;
+	bool bWritten = WriteString(_T("CopyRenamePattern"), sPattern);
+	if (bWritten) {
+		m_bUserINIExists = true;
+	}
+	return bWritten;
 }
 
-void CSettingsProvider::SaveStickyWindowRect(CRect rect) {
+bool CSettingsProvider::SaveStickyWindowRect(CRect rect) {
+	// F-H07: no write is attempted when the rect is unchanged or empty,
+	// so clear any template failure left over from an earlier call:
+	// the caller reads UserINITemplateFailed() after this call and must
+	// not see a stale failure.
+	m_bUserINITemplateFailed = false;
 	if (rect != m_stickyWindowRect && !rect.IsRectEmpty()) {
 		const int BUFF_SIZE = 64;
 		TCHAR buff[BUFF_SIZE];
@@ -643,10 +651,13 @@ void CSettingsProvider::SaveStickyWindowRect(CRect rect) {
 
 		MakeSureUserINIExists();
 
-		WriteString(_T("StickyWindowRect"), buff);
+		if (!WriteString(_T("StickyWindowRect"), buff)) {
+			return false;
+		}
 
 		m_bUserINIExists = true;
 	}
+	return true;
 }
 
 bool CSettingsProvider::ExistsUserINI() {
@@ -654,14 +665,14 @@ bool CSettingsProvider::ExistsUserINI() {
 	return ::GetFileAttributes(sINIFileName) != INVALID_FILE_ATTRIBUTES;
 }
 
-void CSettingsProvider::CopyUserINIFromTemplate() {
+bool CSettingsProvider::CopyUserINIFromTemplate() {
 	if (m_bStoreToEXEPath) {
-		return; // no user INI file
+		return true; // no user INI file
 	}
 
 	LPCTSTR sINIFileName = GetUserINIFileName();
 	::CreateDirectory(Helpers::JPEGViewAppDataPath(), NULL);
-	::CopyFile(GetINITemplateName(), sINIFileName, TRUE);
+	return ::CopyFile(GetINITemplateName(), sINIFileName, TRUE) != FALSE;
 }
 
 void CSettingsProvider::UpdateUserSettings() {
@@ -732,7 +743,12 @@ int CSettingsProvider::DeleteOpenWithCommand(CUserCommand* pCommand) {
 		CString sKey;
 		sKey.Format(_T("OpenWith%d"), pCommand->GetIndex());
 
-		WriteString(sKey, _T("[deleted]"));
+		// F-H07: a failed write must not remove the command from memory:
+		// return -1 so the caller reports it and the list still matches
+		// the disk.
+		if (!WriteString(sKey, _T("[deleted]"))) {
+			return -1;
+		}
 
 		m_openWithCommands.remove(pCommand);
 		delete pCommand;
@@ -744,7 +760,7 @@ int CSettingsProvider::DeleteOpenWithCommand(CUserCommand* pCommand) {
 	return -1;
 }
 
-void CSettingsProvider::AddOpenWithCommand(const CString& sCommandString) {
+bool CSettingsProvider::AddOpenWithCommand(const CString& sCommandString) {
 	MakeSureUserINIExists();
 
 	CUserCommand* pNewCommand = new CUserCommand(m_nNextOpenWithIndex, sCommandString, false);
@@ -753,22 +769,47 @@ void CSettingsProvider::AddOpenWithCommand(const CString& sCommandString) {
 	CString sKey;
 	sKey.Format(_T("OpenWith%d"), m_nNextOpenWithIndex);
 
-	WriteString(sKey, sCommandString);
+	if (!WriteString(sKey, sCommandString)) {
+		// F-H07: the write failed, roll back the in-memory insert so the
+		// list still matches the disk; the index is not consumed.
+		m_openWithCommands.remove(pNewCommand);
+		delete pNewCommand;
+		return false;
+	}
 
 	m_bUserINIExists = true;
 	m_nNextOpenWithIndex++;
+	return true;
 }
 
-void CSettingsProvider::ChangeOpenWithCommand(CUserCommand* pCommand, const CString& sCommandString) {
+bool CSettingsProvider::ChangeOpenWithCommand(CUserCommand* pCommand, const CString& sCommandString) {
+	// F-L55: make sure the user INI file exists, like Add/Delete do.
+	MakeSureUserINIExists();
+
 	CUserCommand* pChangedCommand = new CUserCommand(pCommand->GetIndex(), sCommandString, false);
 	m_openWithCommands.insert(std::find(m_openWithCommands.begin(), m_openWithCommands.end(), pCommand), pChangedCommand);
 	m_openWithCommands.remove(pCommand);
-	delete pCommand;
+	// F-H07: pCommand is deleted only after the write succeeds, so a
+	// failed write can put it back (see below).
 
 	CString sKey;
 	sKey.Format(_T("OpenWith%d"), pChangedCommand->GetIndex());
 
-	WriteString(sKey, sCommandString);
+	if (!WriteString(sKey, sCommandString)) {
+		// F-H07: the write failed, roll back the in-memory swap so the
+		// list still matches the disk.
+		std::list<CUserCommand*>::iterator iterChanged = std::find(m_openWithCommands.begin(), m_openWithCommands.end(), pChangedCommand);
+		m_openWithCommands.insert(iterChanged, pCommand);
+		m_openWithCommands.remove(pChangedCommand);
+		delete pChangedCommand;
+		return false;
+	}
+
+	delete pCommand;
+
+	// F-L55: the user INI file now exists, like Add/Delete record it.
+	m_bUserINIExists = true;
+	return true;
 }
 
 CString CSettingsProvider::ReplacePlaceholdersFileNameFormat(const CString& sFileNameFormat) {
@@ -783,16 +824,27 @@ CString CSettingsProvider::ReplacePlaceholdersFileNameFormat(const CString& sFil
 	return sNewString;
 }
 
-void CSettingsProvider::MakeSureUserINIExists() {
+bool CSettingsProvider::MakeSureUserINIExists() {
 	if (m_bStoreToEXEPath) {
-		return; // no user INI file needed
+		m_bUserINITemplateFailed = false;
+		return true; // no user INI file needed
 	}
 
-	// Create JPEGView appdata directory and copy INI file if it does not exist
-	::CreateDirectory(Helpers::JPEGViewAppDataPath(), NULL);
-	if (::GetFileAttributes(m_sIniNameUser) == INVALID_FILE_ATTRIBUTES) {
-		::CopyFile(GetINITemplateName(), m_sIniNameUser, TRUE);
+	// Create JPEGView appdata directory and copy INI file if it does not exist.
+	// CreateDirectory fails with ERROR_ALREADY_EXISTS when the directory
+	// already exists; that is success, not failure.
+	if (!::CreateDirectory(Helpers::JPEGViewAppDataPath(), NULL) && ::GetLastError() != ERROR_ALREADY_EXISTS) {
+		m_bUserINITemplateFailed = true;
+		return false;
 	}
+	if (::GetFileAttributes(m_sIniNameUser) == INVALID_FILE_ATTRIBUTES) {
+		if (!::CopyFile(GetINITemplateName(), m_sIniNameUser, TRUE)) {
+			m_bUserINITemplateFailed = true;
+			return false;
+		}
+	}
+	m_bUserINITemplateFailed = false;
+	return true;
 }
 
 CString CSettingsProvider::GetINITemplateName() {

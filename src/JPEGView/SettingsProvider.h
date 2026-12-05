@@ -153,8 +153,21 @@ public:
 
 	// Returns if a user INI file exists
 	bool ExistsUserINI();
+	// F-H07: whether the most recent MakeSureUserINIExists() call failed
+	// to ensure the user INI file (AppData directory creation or template
+	// copy failed). Set by MakeSureUserINIExists() on every call; each
+	// write-back caller reads it right after its call to tell a template
+	// failure (defaults missing) apart from a write failure (settings lost).
+	// A single bool return cannot carry that distinction, and folding the
+	// ensure failure into the write-back bools would be wrong for
+	// Add/Delete/Change: a template-only failure must not suppress the
+	// listbox update for an add/change/delete that succeeded on disk.
+	bool UserINITemplateFailed() const { return m_bUserINITemplateFailed; }
 	// Copies the user INI file (in AppData/Roaming) from the INI file template JPEGView.ini.tpl
-	void CopyUserINIFromTemplate();
+	// F-H07: returns false when the copy failed (true when there is no
+	// user INI file to copy in EXE mode), so the caller can report it
+	// instead of opening an editor on a nonexistent path.
+	bool CopyUserINIFromTemplate();
 
 	std::list<CUserCommand*> & UserCommandList() { return m_userCommands; }
 	std::list<CUserCommand*> & OpenWithCommandList() { return m_openWithCommands; }
@@ -171,22 +184,30 @@ public:
 		Helpers::ETransitionEffect eSlideShowTransitionEffect);
 
 	// Saves the pattern used in the copy/rename dialog to rename files
-	void SaveCopyRenamePattern(const CString& sPattern);
+	// F-H07: returns false when the INI write failed.
+	bool SaveCopyRenamePattern(const CString& sPattern);
 
 	// Saves the sticky window size to the INI file
-	void SaveStickyWindowRect(CRect rect);
+	// F-H07: returns false when the INI write failed (true when the rect
+	// is unchanged or empty and nothing was written).
+	bool SaveStickyWindowRect(CRect rect);
 	
 	// Update user settings with settings from INI file template
 	void UpdateUserSettings();
 
 	// Deletes the open with command, returns index of the deleted command, -1 if invalid
+	// or if the INI write failed (in which case the command is kept, not deleted)
 	int DeleteOpenWithCommand(CUserCommand* pCommand);
 
 	// Adds a new open with command
-	void AddOpenWithCommand(const CString& sCommandString);
+	// F-H07: returns false when the INI write failed (in which case the
+	// in-memory insert is rolled back and the index is not consumed).
+	bool AddOpenWithCommand(const CString& sCommandString);
 
 	// Replaces the existing open with command by a new command
-	void ChangeOpenWithCommand(CUserCommand* pCommand, const CString& sCommandString);
+	// F-H07: returns false when the INI write failed (in which case the
+	// in-memory swap is rolled back). F-L55: ensures the user INI exists first.
+	bool ChangeOpenWithCommand(CUserCommand* pCommand, const CString& sCommandString);
 
 	// Returns the next index for an open with entry
 	int GetNextOpenWithIndex() { return m_nNextOpenWithIndex; }
@@ -208,6 +229,7 @@ private:
 	CString m_sIniNameUser;
 	CString m_sIniFileTitle;
 	bool m_bUserINIExists;
+	bool m_bUserINITemplateFailed;
 	bool m_bStoreToEXEPath;
 	CString m_sOcrShortcut;
 	CString m_sOcrLanguages;
@@ -339,7 +361,10 @@ private:
 	IniHashMap* m_pUserKeys;
 
 	CString GetINITemplateName();
-	void MakeSureUserINIExists();
+	// F-H07: returns false when the user INI file could not be ensured
+	// (AppData directory creation or template copy failed); also records
+	// the outcome in m_bUserINITemplateFailed for the caller.
+	bool MakeSureUserINIExists();
 	CString ReplacePlaceholdersFileNameFormat(const CString& sFileNameFormat);
 	void ReadWriteableINISettings();
 

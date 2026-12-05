@@ -3731,9 +3731,23 @@ void CMainDlg::SaveParameters() {
 	if (IDYES == this->MessageBox(sText, CNLS::GetString(_T("Confirm save default parameters")), MB_YESNO | MB_ICONQUESTION)) {
 		// F-H07: a failed save used to be silent (e.g. the EXE-dir INI is
 		// not writable in an installed copy); tell the user which file failed.
-		if (!CSettingsProvider::This().SaveSettings(*m_pImageProcParams, eFlags, m_pFileList->GetNavigationMode(), m_pFileList->GetSorting(), m_pFileList->IsSortedAscending(),
-			m_eAutoZoomModeWindowed, m_eAutoZoomModeFullscreen, m_pNavPanelCtl->IsActive(), m_bShowFileName, m_pEXIFDisplayCtl->IsActive(), m_eTransitionEffect)) {
-			::MessageBox(m_hWnd, CString(CNLS::GetString(_T("Failed to save settings to the INI file."))) + _T("\n") + CSettingsProvider::This().GetUserINIFileName(),
+		bool bSaved = CSettingsProvider::This().SaveSettings(*m_pImageProcParams, eFlags, m_pFileList->GetNavigationMode(), m_pFileList->GetSorting(), m_pFileList->IsSortedAscending(),
+			m_eAutoZoomModeWindowed, m_eAutoZoomModeFullscreen, m_pNavPanelCtl->IsActive(), m_bShowFileName, m_pEXIFDisplayCtl->IsActive(), m_eTransitionEffect);
+		bool bTemplateFailed = CSettingsProvider::This().UserINITemplateFailed();
+		if (!bSaved || bTemplateFailed) {
+			CString sMessage;
+			if (!bSaved) {
+				sMessage += CNLS::GetString(_T("Failed to save settings to the INI file."));
+			}
+			if (bTemplateFailed) {
+				if (!sMessage.IsEmpty()) {
+					sMessage += _T("\n");
+				}
+				sMessage += CNLS::GetString(_T("Could not create the user INI file from the template. Default settings may be missing."));
+			}
+			sMessage += _T("\n");
+			sMessage += CSettingsProvider::This().GetUserINIFileName();
+			::MessageBox(m_hWnd, sMessage,
 				CNLS::GetString(_T("Error")), MB_OK | MB_ICONERROR);
 		}
 	}
@@ -3851,7 +3865,13 @@ void CMainDlg::EditINIFile(bool bGlobalINI) {
 		if (!CSettingsProvider::This().ExistsUserINI()) {
 			// No user INI file, ask if global INI shall be copied
 			if (IDYES == ::MessageBox(m_hWnd, CNLS::GetString(_T("No user INI file exists yet. Create user INI file from INI file template?")), _T(JPEGVIEW_TITLE), MB_YESNO | MB_ICONQUESTION)) {
-				CSettingsProvider::This().CopyUserINIFromTemplate();
+				// F-H07: do not open the editor on a path that could not
+				// be created; tell the user the template copy failed.
+				if (!CSettingsProvider::This().CopyUserINIFromTemplate()) {
+					::MessageBox(m_hWnd, CString(CNLS::GetString(_T("Could not create the user INI file from the template. Default settings may be missing."))) + _T("\n") + CSettingsProvider::This().GetUserINIFileName(),
+						CNLS::GetString(_T("Error")), MB_OK | MB_ICONERROR);
+					return;
+				}
 			} else {
 				return;
 			}

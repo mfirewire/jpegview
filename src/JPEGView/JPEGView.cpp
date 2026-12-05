@@ -6,6 +6,7 @@
 #include "resource.h"
 #include "MainDlg.h"
 #include "SettingsProvider.h"
+#include "NLS.h"
 
 #ifdef DEBUG
 #include <dbghelp.h>
@@ -259,7 +260,26 @@ int WINAPI _tWinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, LPTSTR lp
 
 			nRet = (int)dlgMain.DoModal();
 			if (CSettingsProvider::This().StickyWindowSize() && !dlgMain.IsFullScreenMode()) {
-				CSettingsProvider::This().SaveStickyWindowRect(dlgMain.WindowRectOnClose());
+				// F-H07: report a failed sticky-window save at exit instead
+				// of silently losing it. The main window is already
+				// destroyed, so the owner is NULL.
+				bool bSaved = CSettingsProvider::This().SaveStickyWindowRect(dlgMain.WindowRectOnClose());
+				bool bTemplateFailed = CSettingsProvider::This().UserINITemplateFailed();
+				if (!bSaved || bTemplateFailed) {
+					CString sMessage;
+					if (!bSaved) {
+						sMessage += CNLS::GetString(_T("Failed to save settings to the INI file."));
+					}
+					if (bTemplateFailed) {
+						if (!sMessage.IsEmpty()) {
+							sMessage += _T("\n");
+						}
+						sMessage += CNLS::GetString(_T("Could not create the user INI file from the template. Default settings may be missing."));
+					}
+					sMessage += _T("\n");
+					sMessage += CSettingsProvider::This().GetUserINIFileName();
+					::MessageBox(NULL, sMessage, CNLS::GetString(_T("Error")), MB_OK | MB_ICONERROR);
+				}
 			}
 			::ShowCursor(TRUE);
 		}

@@ -167,7 +167,25 @@ LRESULT CBatchCopyDlg::OnSelectNone(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndC
 LRESULT CBatchCopyDlg::OnSavePattern(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	CString strPattern = GetPatternText();
 	if (strPattern.IsEmpty()) return 0;
-	CSettingsProvider::This().SaveCopyRenamePattern(strPattern);
+	// F-H07: report a failed pattern save (and a failed template copy)
+	// instead of silently losing it; the pattern stays in memory either way.
+	bool bSaved = CSettingsProvider::This().SaveCopyRenamePattern(strPattern);
+	bool bTemplateFailed = CSettingsProvider::This().UserINITemplateFailed();
+	if (!bSaved || bTemplateFailed) {
+		CString sMessage;
+		if (!bSaved) {
+			sMessage += CNLS::GetString(_T("Failed to save settings to the INI file."));
+		}
+		if (bTemplateFailed) {
+			if (!sMessage.IsEmpty()) {
+				sMessage += _T("\n");
+			}
+			sMessage += CNLS::GetString(_T("Could not create the user INI file from the template. Default settings may be missing."));
+		}
+		sMessage += _T("\n");
+		sMessage += CSettingsProvider::This().GetUserINIFileName();
+		::MessageBox(m_hWnd, sMessage, CNLS::GetString(_T("Error")), MB_OK | MB_ICONERROR);
+	}
 	return 0;
 }
 

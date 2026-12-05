@@ -102,14 +102,60 @@ LRESULT CManageOpenWithDlg::OnCloseDialog(WORD /*wNotifyCode*/, WORD wID, HWND /
 		CUserCommand* pSelectedCommand = GetSelectedCommand();
 		if (pSelectedCommand == NULL) {
 			// add new command
-			CSettingsProvider::This().AddOpenWithCommand(sCommandLine);
+			bool bAdded = CSettingsProvider::This().AddOpenWithCommand(sCommandLine);
+			bool bTemplateFailed = CSettingsProvider::This().UserINITemplateFailed();
+			if (!bAdded || bTemplateFailed) {
+				// F-H07: report the failed save; on a write failure the
+				// listbox is left untouched and the edit stays open so
+				// the user can retry (on a template failure only, the
+				// add itself succeeded and the listbox is updated below).
+				CString sMessage;
+				if (!bAdded) {
+					sMessage += CNLS::GetString(_T("Failed to save settings to the INI file."));
+				}
+				if (bTemplateFailed) {
+					if (!sMessage.IsEmpty()) {
+						sMessage += _T("\n");
+					}
+					sMessage += CNLS::GetString(_T("Could not create the user INI file from the template. Default settings may be missing."));
+				}
+				sMessage += _T("\n");
+				sMessage += CSettingsProvider::This().GetUserINIFileName();
+				::MessageBox(m_hWnd, sMessage, CNLS::GetString(_T("Error")), MB_OK | MB_ICONERROR);
+				if (!bAdded) {
+					return 0;
+				}
+			}
 
 			int index = m_lbMenuEntries.AddString(title);
 			m_lbMenuEntries.DeleteString(index - 1);
 			m_lbMenuEntries.SetCurSel(index - 1);
 		} else {
 			// change existing command
-			CSettingsProvider::This().ChangeOpenWithCommand(pSelectedCommand, sCommandLine);
+			bool bChanged = CSettingsProvider::This().ChangeOpenWithCommand(pSelectedCommand, sCommandLine);
+			bool bTemplateFailed = CSettingsProvider::This().UserINITemplateFailed();
+			if (!bChanged || bTemplateFailed) {
+				// F-H07: report the failed save; on a write failure the
+				// listbox text is left untouched and the edit stays open
+				// so the user can retry (on a template failure only, the
+				// change itself succeeded and the listbox is updated below).
+				CString sMessage;
+				if (!bChanged) {
+					sMessage += CNLS::GetString(_T("Failed to save settings to the INI file."));
+				}
+				if (bTemplateFailed) {
+					if (!sMessage.IsEmpty()) {
+						sMessage += _T("\n");
+					}
+					sMessage += CNLS::GetString(_T("Could not create the user INI file from the template. Default settings may be missing."));
+				}
+				sMessage += _T("\n");
+				sMessage += CSettingsProvider::This().GetUserINIFileName();
+				::MessageBox(m_hWnd, sMessage, CNLS::GetString(_T("Error")), MB_OK | MB_ICONERROR);
+				if (!bChanged) {
+					return 0;
+				}
+			}
 
 			int index = m_lbMenuEntries.GetCurSel();
 			m_lbMenuEntries.DeleteString(index);
@@ -153,6 +199,25 @@ LRESULT CManageOpenWithDlg::OnDeleteEntry(WORD /*wNotifyCode*/, WORD wID, HWND /
 	CUserCommand* pUserCommand = GetSelectedCommand();
 	if (pUserCommand != NULL) {
 		int index = CSettingsProvider::This().DeleteOpenWithCommand(pUserCommand);
+		bool bTemplateFailed = CSettingsProvider::This().UserINITemplateFailed();
+		if (index < 0 || bTemplateFailed) {
+			// F-H07: -1 can only be a write failure here (the command is
+			// known to exist, GetSelectedCommand() returned non-NULL),
+			// so report it; a template failure is reported too.
+			CString sMessage;
+			if (index < 0) {
+				sMessage += CNLS::GetString(_T("Failed to save settings to the INI file."));
+			}
+			if (bTemplateFailed) {
+				if (!sMessage.IsEmpty()) {
+					sMessage += _T("\n");
+				}
+				sMessage += CNLS::GetString(_T("Could not create the user INI file from the template. Default settings may be missing."));
+			}
+			sMessage += _T("\n");
+			sMessage += CSettingsProvider::This().GetUserINIFileName();
+			::MessageBox(m_hWnd, sMessage, CNLS::GetString(_T("Error")), MB_OK | MB_ICONERROR);
+		}
 		if (index >= 0) {
 			m_lbMenuEntries.DeleteString(index);
 			EnableControls(FALSE);

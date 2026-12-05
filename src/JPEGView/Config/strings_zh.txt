@@ -488,6 +488,7 @@ Fixed size...	固定大小...
 Zoom to Selection	缩放到选择内容
 Image size exceeds the limit (MaxImagePixelsMP)	图像尺寸超过上限 (MaxImagePixelsMP)
 Failed to save settings to the INI file.	保存设置到 INI 文件失败。
+Could not create the user INI file from the template. Default settings may be missing.	
 Failed to set the desktop wallpaper.	设置桌面壁纸失败。
 Not enough memory to copy the image to the clipboard.	内存不足，无法将图像复制到剪贴板。
 The file name contains characters that are not allowed.	文件名包含不允许的字符。
