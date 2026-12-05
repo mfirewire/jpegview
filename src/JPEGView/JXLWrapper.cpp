@@ -716,7 +716,7 @@ void* JxlReader::ReadImage(int& width,
 	if (!isHdr && !ICCProfileTransform::DoTransform(cache.transform, pixels.data(), pPixelData, width, height)) {
 		// F-M21: DoTransform returns false for a NULL transform too, so
 		// only log when a profile was actually present.
-		if (!icc_profile.empty())
+		if (cache.transform != NULL && !icc_profile.empty())
 			ICCProfileTransform::LogTransformFailure(_T("JXL"), _T("DoTransform"), icc_profile.size());
 		// RGBA -> BGRA conversion (with little-endian integers)
 		uint32_t* data = (uint32_t*)pixels.data();

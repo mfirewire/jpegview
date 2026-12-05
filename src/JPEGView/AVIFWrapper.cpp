@@ -641,7 +641,7 @@ void* AvifReader::ReadImage(int& width,
 		if (!ICCProfileTransform::DoTransform(cache.transform, cache.rgb.pixels, cache.rgb.pixels, width, height)) {
 			// F-M21: DoTransform returns false for a NULL transform too, so
 			// only log when a profile was actually present.
-			if (icc.size > 0)
+			if (cache.transform != NULL && icc.size > 0)
 				ICCProfileTransform::LogTransformFailure(_T("AVIF"), _T("DoTransform"), icc.size);
 		}
 	}

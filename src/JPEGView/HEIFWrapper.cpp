@@ -553,7 +553,7 @@ void * HeifReader::ReadImage(int &width,
 		size_t i, j;
 		if (!ICCProfileTransform::DoTransform(transform, data, pPixelData, width, height, stride=stride)) {
 			// F-M21: only log when a profile was actually present.
-			if (!iccp.empty())
+			if (transform != NULL && !iccp.empty())
 				ICCProfileTransform::LogTransformFailure(_T("HEIF"), _T("DoTransform"), iccp.size());
 			unsigned int* o = (unsigned int*)pPixelData;
 			for (i = 0; i < height; i++) {
