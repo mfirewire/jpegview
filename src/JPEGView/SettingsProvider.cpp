@@ -172,6 +172,24 @@ CSettingsProvider::CSettingsProvider(void) {
 			m_pIniGlobalSectionBuffer = NULL;
 			m_pIniUserSectionBuffer = NULL;
 			m_bUserINIExists = true;
+			// F-M31(a): stamp StoreToEXEPath=true on the migrated copy.
+			// The migration is a verbatim CopyFile, so an AppData INI
+			// that explicitly wrote false would otherwise make the next
+			// start fall back to AppData mode. WriteBool writes to
+			// m_sIniNameUser, which is the EXE-dir path here, and the
+			// lookup maps were just reset, so later reads see the
+			// stamped value. A failed stamp only degrades the next
+			// start's (a) behaviour, so it is only logged.
+			if (!WriteBool(_T("StoreToEXEPath"), true)) {
+				OutputDebugString(CString(_T("JPEGView: failed to stamp StoreToEXEPath=true on migrated INI: ")) + m_sIniNameUser + _T("\n"));
+			}
+			// F-M31(b): rename the AppData original so it can no longer
+			// resurrect stale settings if the EXE INI is flipped back to
+			// false. Rename, not delete: the file stays findable by the
+			// user, and the provider only recognises JPEGView.ini.
+			if (!::MoveFile(sAppDataIni, sAppDataIni + _T(".migrated"))) {
+				OutputDebugString(CString(_T("JPEGView: failed to rename migrated AppData INI to .migrated: ")) + sAppDataIni + _T("\n"));
+			}
 		}
 		// F-H08: migrate a custom KeyMap.txt from AppData on the same
 		// terms as the INI above (only when no EXE-dir KeyMap.txt exists
@@ -184,6 +202,11 @@ CSettingsProvider::CSettingsProvider(void) {
 			::GetFileAttributes(sAppDataKeyMap) != INVALID_FILE_ATTRIBUTES &&
 			::CopyFile(sAppDataKeyMap, m_sEXEPath + _T("KeyMap.txt"), TRUE)) {
 			OutputDebugString(CString(_T("JPEGView: migrated user KeyMap from AppData: ")) + sAppDataKeyMap + _T("\n"));
+			// F-M31(b): same orphan handling as the INI above (Q11):
+			// rename the AppData original so it cannot resurrect.
+			if (!::MoveFile(sAppDataKeyMap, sAppDataKeyMap + _T(".migrated"))) {
+				OutputDebugString(CString(_T("JPEGView: failed to rename migrated AppData KeyMap to .migrated: ")) + sAppDataKeyMap + _T("\n"));
+			}
 		}
 	}
 
@@ -733,24 +756,35 @@ bool CSettingsProvider::ExistsUserINI() {
 }
 
 bool CSettingsProvider::CopyUserINIFromTemplate() {
-	if (m_bStoreToEXEPath) {
-		return true; // no user INI file
-	}
-
+	// F-M36: no EXE-mode early return. In EXE mode there is no
+	// separate user INI (m_sIniNameUser == m_sIniNameGlobal), so a
+	// missing EXE INI is now copied from the template instead of
+	// silently doing nothing. The CreateDirectory below targets the
+	// EXE dir, which already exists, and is harmless.
 	LPCTSTR sINIFileName = GetUserINIFileName();
 	::CreateDirectory(Helpers::JPEGViewAppDataPath(), NULL);
 	return ::CopyFile(GetINITemplateName(), sINIFileName, TRUE) != FALSE;
 }
 
 void CSettingsProvider::UpdateUserSettings() {
-	if (m_bStoreToEXEPath) {
-		return; // no user INI file
-	}
-
+	// F-M36: no EXE-mode early return. In EXE mode there is no
+	// separate user INI (m_sIniNameUser == m_sIniNameGlobal), so the
+	// body below operates on the EXE INI directly. Note: after the
+	// new INI is swapped in, the in-memory lookup map still holds the
+	// old file's contents, so new keys (added by the template) only
+	// take effect at the next start. This is the same pre-existing
+	// behaviour as in AppData mode (Q9: do not re-read the map here).
 	CString sINIFileName = CString(GetUserINIFileName());
 	::DeleteFile(sINIFileName + _T(".old"));
 	if (!ExistsUserINI()) {
-		CopyUserINIFromTemplate();
+		// F-M36: consume the bool (F-H07 scenario: no write permission
+		// under Program Files). On failure do not proceed to the .new
+		// merge; just log it.
+		if (!CopyUserINIFromTemplate()) {
+			CString sLog;
+			sLog.Format(_T("JPEGView: failed to create user INI file \"%s\" from template\n"), (LPCTSTR)sINIFileName);
+			::OutputDebugString(sLog);
+		}
 		return;
 	}
 
