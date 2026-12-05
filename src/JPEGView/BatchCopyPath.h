@@ -30,7 +30,7 @@ namespace BatchCopyPathDetail {
 // ASCII-only case folding: deterministic and identical on Linux and Windows.
 // (Windows CompareNoCase folds more, but drive letters and the directory
 // names this is compared against are ASCII in every case that matters here;
-// non-ASCII characters compare exactly, as before.)
+// non-ASCII characters compare exactly (the old _tcsnicmp code folded them per the locale).
 inline char ToLowerAscii(char c) {
 	return (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
 }

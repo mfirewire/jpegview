@@ -300,7 +300,7 @@ LRESULT CBatchCopyDlg::OnRename(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/
 		sMessage += sConflicts;
 		if (nConflicts > 10) {
 			CString sMore;
-			sMore.Format(_T("... (%d)"), nConflicts);
+			sMore.Format(_T("... (%d)"), (nConflicts - 10));
 			sMessage += sMore;
 		}
 		::MessageBox(m_hWnd, sMessage, CNLS::GetString(_T("Error during rename/copy")), MB_OK | MB_ICONSTOP);
@@ -337,12 +337,12 @@ LRESULT CBatchCopyDlg::OnRename(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/
 	sConfirm += sConfirmExamples;
 	if (ops.size() > 3) {
 		CString sMore;
-		sMore.Format(_T("... (%d)"), (int)ops.size());
+		sMore.Format(_T("... (%d)"), (int)(ops.size() - 3));
 		sConfirm += sMore;
 		sConfirm += _T("\n");
 	}
 	sConfirm += _T("\n");
-	sConfirm += CNLS::GetString(_T("This cannot be undone. If an operation fails, the batch is rolled back, but files that were renamed or copied successfully will stay renamed or copied."));
+	sConfirm += CNLS::GetString(_T("If an operation fails, you will be asked whether to continue. Choosing No stops the batch and undoes the operations already completed in this run as far as possible (copied files are deleted, renames are moved back, and folders created by this run are removed when they are empty); undo can fail, for example if a file is locked, and a folder created for the operation that just failed is not removed. Choosing Yes continues with the remaining operations, but a later failure can still undo the earlier ones."));
 	if (IDNO == ::MessageBox(m_hWnd, sConfirm, CNLS::GetString(_T("Confirm rename/copy")), MB_YESNO | MB_ICONQUESTION)) {
 		return 0;
 	}
