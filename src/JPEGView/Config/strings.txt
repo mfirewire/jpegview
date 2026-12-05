@@ -98,7 +98,9 @@ Contrast Correction
 Copy file path of the image to clipboard	
 Copy screen to clipboard / Copy processed full size image to clipboard	
 Copying parameter DB to file '%s' failed. Reason: %s	
+unknown error	
 Correct converging lines (perspective correction)	
+Could not copy the file name to the clipboard.	
 Could not copy the image to the clipboard.	
 Could not start text recognition. The image could not be prepared for recognition.	
 Creation date/time	
@@ -132,6 +134,7 @@ Enable/disable high quality resampling
 Enable/disable keeping of geometry related (zoom/pan/rotation)	
 Enable/disable landscape picture enhancement mode	
 Error	
+Confirm rename/copy	
 Error during rename/copy	
 Error saving file	
 Error while writing the following registry key	
@@ -204,6 +207,7 @@ Loop through files in current directory and all sibling folders (folders on same
 Loop through files in current directory and all subfolders	
 Loop through files in current folder	
 Lossless JPEG transformations	
+The selected area is too small for a lossless crop: it must cover at least one MCU block.	
 Lossless transformation is not available because the image has been edited in memory. Save the image first.	
 M - G	
 Magenta-Green	
@@ -358,6 +362,9 @@ The file '%s' does not contain a list of file names!
 Can't delete file	
 The file is read-only!	
 The following file extensions cannot be unregistered because they have been registered in the 'local machine' registry area.	
+The following image extensions are registered for all users by the installer.	
+JPEGView cannot unregister them from inside the application.	
+Use the 'Default Programs' configuration dialog from the operating system instead, or uninstall JPEGView.	
 The following image extensions are protected by the operating system.	
 The imported param DB contains entries already present in active param DB.	
 The new size is too large - width or height is larger than 65535 or total number of pixels is too large!	
@@ -496,6 +503,9 @@ The file name contains characters that are not allowed.
 Some files cannot be renamed or copied. Nothing has been changed:	
 invalid file name	
 target file already exists	
+target path too long	
 the same target name is used more than once	
 %d file operation(s) rolled back.	
 %d file operation(s) rolled back, %d failed.	
+%d file(s) will be renamed, %d file(s) will be copied, %d folder(s) will be created.	
+If an operation fails, you will be asked whether to continue. Choosing No stops the batch and undoes the operations already completed in this run as far as possible (copied files are deleted, renames are moved back, and folders created by this run are removed when they are empty); undo can fail, for example if a file is locked, and a folder created for the operation that just failed is not removed. Choosing Yes continues with the remaining operations, but a later failure can still undo the earlier ones.	
