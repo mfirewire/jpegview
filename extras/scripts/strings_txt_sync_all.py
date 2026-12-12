@@ -20,9 +20,9 @@ import sys
 UTF8 = 'utf-8-sig'  # UTF-8 with BOM
 
 
-CONFIG_DIR = Path(__file__).resolve().parent.parent.parent / r"src\JPEGView\Config"
+CONFIG_DIR = Path(__file__).resolve().parent.parent.parent / "src" / "JPEGView" / "Config"
 
-REFERENCE_STRINGS = Path(__file__).resolve().parent.parent.parent / r"src\JPEGView\Config\strings.txt"
+REFERENCE_STRINGS = Path(__file__).resolve().parent.parent.parent / "src" / "JPEGView" / "Config" / "strings.txt"
 
 
 def parse_strings_txt(filepath):
