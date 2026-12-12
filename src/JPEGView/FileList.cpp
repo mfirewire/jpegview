@@ -1462,12 +1462,22 @@ CString CFileList::PeekNextPrev(int nIndex, bool bForward, bool bToggle) {
 
 	// Copy out first: the name is copied into caller-owned storage while
 	// the temporary lists are still alive, then the temporaries (and the
-	// throwaway watcher) are released as this frame unwinds, and only
-	// then is the copy returned by value. Deletion always happens after
-	// the copy; no branch deletes before reading.
+	// throwaway watcher) are released as this frame unwinds (unless
+	// Terminate() failed, in which case the watcher is deliberately
+	// leaked; see below), and only then is the copy returned by value.
+	// Deletion always happens after the copy; no branch deletes before reading.
 	CString sResult;
 	if (itCurrent != pCurrentList->m_fileList.end()) {
 		sResult = itCurrent->GetName();
+	}
+	// R2-P3-10: if the throwaway watcher's worker is stuck, Terminate() fails;
+	// leak the watcher deliberately rather than freeing memory the worker may
+	// still touch (same fail-safe as the main watcher in MainDlg.cpp:313-320
+	// and the image-load thread's skip-the-release on Terminate() timeout).
+	// Terminate() is idempotent: a true result here makes the destructor's
+	// second call a no-op (m_hThread is NULL).
+	if (pTempWatcher.get() != NULL && !pTempWatcher->Terminate()) {
+		pTempWatcher.release(); // deliberate leak: the worker still holds `this`
 	}
 	return sResult;
 }
