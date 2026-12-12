@@ -335,12 +335,12 @@ int16* CBasicProcessing::Create1Channel16bppGrayscaleImage(int nWidth, int nHeig
 
 	// F-L32: guard the allocation against int wrap-around / the byte cap.
 	if (!IsImageBufferSizeOk((size_t)nWidth * 2, (size_t)nHeight)) return NULL;
-	int16* pNewImage = new(std::nothrow) int16[(size_t)nWidth * nHeight];
-	if (pNewImage == NULL) return NULL;
 	size_t rowBytes = (size_t)nWidth * (size_t)nChannels;
-	if (rowBytes > (size_t)INT_MAX) return NULL;
+	if (rowBytes > (size_t)INT_MAX) return NULL; // R2-P3-1: clamp before allocating; the old order leaked pNewImage on this path
 	size_t padded = (rowBytes + 3) & ~(size_t)3;
 	int nPadSrc = (int)(padded - rowBytes);   // 0..3
+	int16* pNewImage = new(std::nothrow) int16[(size_t)nWidth * nHeight];
+	if (pNewImage == NULL) return NULL;
 	int16* pTarget = pNewImage;
 	const uint8* pSource = (uint8*)pDIBPixels;
 	for (int j = 0; j < nHeight; j++) {
