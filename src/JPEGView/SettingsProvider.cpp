@@ -41,10 +41,11 @@ static CString ParseCommandLineForIniName(LPCTSTR sCommandLine) {
 	}
 	iniFile = iniFile + _tcslen(_T("/ini"));
 	// F-L66: skip all separators ('=', spaces and tabs) instead of a fixed
-	// +1: "/iniMy.ini" keeps its first letter and "/ini= custom.ini"
-	// does not yield an empty name. A leading quote is skipped and
-	// the name ends at the next space or tab, the end of the string, or a
-	// closing quote.
+	// +1: "/ini= custom.ini" does not yield an empty name. A leading quote
+	// is skipped and the name ends at the next space or tab, the end of the
+	// string, or a closing quote. ("/iniMy.ini" never reaches this loop:
+	// the token guard above rejects it, so it yields an empty name and is
+	// treated as a file path.)
 	while (*iniFile == _T('=') || *iniFile == _T(' ') || *iniFile == _T('\t')) {
 		iniFile++;
 	}
