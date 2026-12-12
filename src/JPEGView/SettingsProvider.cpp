@@ -44,8 +44,11 @@ static CString ParseCommandLineForIniName(LPCTSTR sCommandLine) {
 	// +1: "/ini= custom.ini" does not yield an empty name. A leading quote
 	// is skipped and the name ends at the next space or tab, the end of the
 	// string, or a closing quote. ("/iniMy.ini" never reaches this loop:
-	// the token guard above rejects it, so it yields an empty name and is
-	// treated as a file path.)
+	// the token guard above rejects it, so it yields an empty name and
+	// the default INI is used; unquoted as a first argument it is
+	// ignored as a parameter (JPEGView.cpp
+	// ParseCommandLineForStartupFile), while a quoted "/iniMy.ini" as a
+	// first argument is taken as the startup file path.)
 	while (*iniFile == _T('=') || *iniFile == _T(' ') || *iniFile == _T('\t')) {
 		iniFile++;
 	}

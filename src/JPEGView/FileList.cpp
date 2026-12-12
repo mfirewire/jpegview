@@ -1172,10 +1172,9 @@ CString CFileList::PeekNextPrev(int nIndex, bool bForward, bool bToggle) {
 			// the recursion and the backtrack). It must start empty: the
 			// per-call set is seeded with the current folder and the
 			// m_prev chain, so using it for the frame-entry check would
-			// reject the starting folder and every backtracked-to parent
-			// . The
-			// chain/cycle protection for materialized candidates lives in
-			// createTempList's per-call set check instead.
+			// reject the starting folder and every backtracked-to parent.
+			// The chain/cycle protection for materialized candidates lives
+			// in createTempList's per-call set check instead.
 			std::set<CString> visitedTraversal;
 			std::vector<PeekDfsFrame> stack;
 			PeekDfsFrame first;
