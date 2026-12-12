@@ -1754,7 +1754,7 @@ CFileList* CFileList::FindFileRecursively (const CString& sDirectory, const CStr
 	// pointing back at an ancestor -- each level down through the junction
 	// adds the junction name, so the path spells differently at every level
 	// and never repeats. Junction cycles are currently prevented one level
-	// up instead: IsTraversableDirectory excludes FILE_ATTRIBUTE_REPARSE_POINT
+	// up instead: IsTraversableDirectory excludes reparse points other than genuine volume mount points
 	// at both enumeration points, so a junction is never entered as a traversal
 	// step. Only a final-path key would stop such a cycle if a junction were
 	// ever entered (fail-open attribute read, or a future enumeration path
