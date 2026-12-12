@@ -102,7 +102,9 @@ unknown error
 Correct converging lines (perspective correction)	
 Could not copy the file name to the clipboard.	
 Could not copy the image to the clipboard.	
+Could not start text recognition. Memory may be low.	
 Could not start text recognition. The image could not be prepared for recognition.	
+No text found in this image.	
 Creation date/time	
 Crop image	
 Crop the image and apply transformation? Cropping cannot be undone!	
